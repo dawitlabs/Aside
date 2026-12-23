@@ -41,6 +41,9 @@ struct MonthView: View {
                 Button("Later month", systemImage: "chevron.right") { turn(-1) }.disabled(monthsBack == 0)
             }
         }
+        #if DEBUG
+        .onAppear { if ScreenCheck.sheet == "recap" { recap = model.book.recap(ofMonthWith: first) } }
+        #endif
         .sheet(item: $editing) { SpendView(editing: $0).sheetLook() }
         .sheet(item: $limiting) { category in
             AmountSheet(title: "Limit for \(category.name)", note: "For each month. Aside warns you before you reach it. Delete the amount to have no limit.", action: "Save", start: model.book.limits[category] ?? .zero, currency: model.book.currency) { limit in

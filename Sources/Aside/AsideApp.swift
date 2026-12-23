@@ -5,7 +5,13 @@ struct AsideApp: App {
     @State private var model = AsideApp.makeModel()
 
     var body: some Scene {
-        WindowGroup { RootView().environment(model) }
+        WindowGroup {
+            #if DEBUG
+            RootView().environment(model).preferredColorScheme(ScreenCheck.scheme)
+            #else
+            RootView().environment(model)
+            #endif
+        }
     }
 
     private static func makeModel() -> AppModel {

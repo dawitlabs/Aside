@@ -6,4 +6,4 @@
 - **The linker needs the real SDK version.** `Package.swift` passes it. Without it, iOS draws old controls. Change it there after an SDK update.
 - **`swift-build` can crash with signal 11 on Linux.** That is the tool. Run the build again.
 - **`xtool dev` signs with whichever Apple account xtool is signed in to**, and registers the bundle ID there.
-- **To see one screen with made-up money,** set `ASIDE_SCREEN` on a debug build (`home`, `thing`, `month`, `settings`, `empty` or `start`). It never touches real money.
+- **To see one screen with made-up money,** set `ASIDE_SCREEN` on a debug build. The names are in `ScreenCheck.swift`, and `home/spend` opens a sheet on top of a screen. `ASIDE_DARK=1` shows it in dark mode. It never touches real money.

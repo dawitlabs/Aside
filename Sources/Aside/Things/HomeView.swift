@@ -2,11 +2,12 @@ import AsideCore
 import SwiftUI
 
 struct HomeView: View {
-    private enum Sheet: Identifiable { case spend, salary, pace, split; var id: Self { self } }
+    private enum Sheet: String, Identifiable { case spend, salary, pace, split; var id: Self { self } }
     private enum Axis { case pages, money }
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
     let zoom: Namespace.ID
     @State private var pour = Pour()
     @State private var axis: Axis?
@@ -31,6 +32,14 @@ struct HomeView: View {
         }
         .screenLook()
         .toolbar(.hidden, for: .navigationBar)
+        #if DEBUG
+        .task {
+            guard let name = ScreenCheck.sheet else { return }
+            try? await Task.sleep(for: .seconds(1))
+            sheet = Sheet(rawValue: name)
+            isPlanning = name == "plan"
+        }
+        #endif
         .fullScreenCover(isPresented: $isPlanning) { PlanView().sheetLook() }
         .sheet(item: $sheet) { sheet in
             Group {
@@ -61,7 +70,7 @@ struct HomeView: View {
                 .accessibilityLabel("\(model.text(free)) free to spend")
             let line = line
             Button { sheet = line.opens } label: {
-                Text(line.text).foregroundStyle(line.opens == .split ? Color.ink : Color.quiet).fontWeight(line.opens == .split ? .semibold : nil).contentTransition(.numericText()).frame(minHeight: 44).contentShape(.rect)
+                Text(line.text).foregroundStyle(line.opens == .split ? Color.ink : Color.quiet).font(line.opens == .split ? .strong17 : .body17).contentTransition(.numericText()).frame(minHeight: 44).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
             ScrollView(.horizontal) {
@@ -97,7 +106,7 @@ struct HomeView: View {
     private var pages: some View {
         GeometryReader { space in
             let width = space.size.width
-            let art = max(space.size.height - 118, 80)
+            let art = max(space.size.height - (textSize.isAccessibilitySize ? 210 : 118), 80)
             HStack(spacing: 0) {
                 ForEach(Array(plans.enumerated()), id: \.element.id) { place, plan in
                     ZStack { if abs(place - index) <= 1 { slide(plan, height: art) } }
@@ -127,17 +136,19 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .zoomSource(plan.id, in: zoom)
-                HStack(alignment: .lastTextBaseline) {
+                let caption = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .lastTextBaseline))
+                caption {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(plan.name).font(.host(30, .medium, like: .title)).tracking(-0.6).lineLimit(2)
                         Text("\(model.text(held)) of \(model.text(plan.price))")
                             .foregroundStyle(Color.quiet)
                             .contentTransition(.numericText(value: Double(held.minor)))
                     }
-                    Spacer()
+                    if !textSize.isAccessibilitySize { Spacer() }
                     Text(isReady ? "Ready to buy" : plan.isInDoubt(on: model.today) ? "Still want it?" : plan.day?.countdown(from: model.today) ?? "No day yet")
                         .foregroundStyle(isReady ? Color.ink : Color.quiet)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 8)
             }
@@ -154,7 +165,9 @@ struct HomeView: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer()
-            Circle().fill(Color.soft).frame(maxWidth: 230).frame(maxWidth: .infinity).accessibilityHidden(true)
+            Button { isPlanning = true } label: { Circle().fill(Color.soft).frame(maxWidth: 230).frame(maxWidth: .infinity) }
+                .buttonStyle(PressStyle())
+                .accessibilityHidden(true)
             Spacer()
             Text("What do you want next?").font(.title28)
             Text("Add a photo and a price. It starts grey, and gets its colour as you set money aside.")

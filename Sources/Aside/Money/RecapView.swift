@@ -44,9 +44,14 @@ struct RecapView: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("Close")
-            .padding(.trailing, 20).padding(.top, 8)
+            .padding(.trailing, 20)
         }
-        .onAppear { pour(to: page.level) }
+        .onAppear {
+            #if DEBUG
+            index = min(ScreenCheck.page, pages.count - 1)
+            #endif
+            pour(to: pages[index].level)
+        }
     }
 
     private func content(_ page: Page, count: Int, colour: Color) -> some View {
@@ -65,7 +70,7 @@ struct RecapView: View {
                 }
             }
             Text(page.words).font(.title28)
-            Text(page.number).font(.host(76, .medium, like: .largeTitle)).tracking(-3.5).lineLimit(2).minimumScaleFactor(0.4)
+            Text(page.number).font(.host(76, .medium, like: .largeTitle)).tracking(-2).lineLimit(1).minimumScaleFactor(0.35)
             Text(page.after).font(.sentence).tracking(-0.5)
             Spacer()
         }
@@ -88,7 +93,7 @@ struct RecapView: View {
         if let day = recap.busiestDay {
             pages.append(Page(words: "The most expensive day was", number: day.noon.formatted(.dateTime.day().month(.abbreviated)), after: "\(model.text(recap.busiestDayTotal)) in one day.", level: min(max(recap.busiestDayTotal.part(of: recap.spent), 0.1), 0.94)))
         }
-        if recap.saved > .zero { pages.append(Page(words: "For things you want, you set aside", number: model.text(recap.saved), after: "more than you took back.", level: 0.62)) }
+        if recap.saved > .zero { pages.append(Page(words: "You set aside", number: model.text(recap.saved), after: "for things you want.", level: 0.72)) }
         if !recap.bought.isEmpty {
             pages.append(Page(words: "You planned it, and bought", number: recap.bought.count == 1 ? recap.bought[0].name : "\(recap.bought.count) things", after: "with money you had ready.", level: 0, plans: recap.bought))
         }

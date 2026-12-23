@@ -59,7 +59,6 @@ extension Book {
     public func suggestedSplit(today: LocalDay) -> [SplitPart] {
         guard let salary, let payday = salary.nextDay, let pace = pace(today: today) else { return [] }
         let monthsWithoutDay = 6
-        let unit = currency.minorPerMajor
         let coming = movesComing(before: payday)
         let balances = balances
         var budget = max(pace.available.minor, 0) / 2
@@ -72,8 +71,9 @@ extension Book {
             } ?? monthsWithoutDay
             let regular = coming.filter { $0.plan == plan.id }.map(\.amount).total()
             let share = (remaining.minor + paydays - 1) / paydays
-            let wanted = min((share + unit - 1) / unit * unit, remaining.minor) - regular.minor
-            let amount = wanted <= budget ? wanted : budget / unit * unit
+            let step = currency.notch(for: plan.price).minor
+            let wanted = min((share + step - 1) / step * step, remaining.minor) - regular.minor
+            let amount = wanted <= budget ? wanted : budget / step * step
             guard amount > 0 else { return nil }
             budget -= amount
             return SplitPart(plan: plan.id, amount: Money(minor: amount))

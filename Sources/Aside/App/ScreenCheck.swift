@@ -4,22 +4,34 @@ import SwiftUI
 
 /// Opens the app with made-up money in a throwaway folder, for screenshots. Real money is never read or written.
 enum ScreenCheck {
+    /// The screen asked for, such as `home`, `month` or `home/spend` for a sheet on top of it.
+    private static let asked = ProcessInfo.processInfo.environment["ASIDE_SCREEN"]?.split(separator: "/").map(String.init) ?? []
+
+    static var sheet: String? { asked.count > 1 ? asked[1] : nil }
+
+    /// Which page of the recap to open on, as in `month/recap/2`.
+    static var page: Int { asked.count > 2 ? Int(asked[2]) ?? 0 : 0 }
+
+    static var scheme: ColorScheme? { ProcessInfo.processInfo.environment["ASIDE_DARK"] == nil ? nil : .dark }
+
     static func model() -> AppModel? {
-        guard let screen = ProcessInfo.processInfo.environment["ASIDE_SCREEN"] else { return nil }
+        guard let screen = asked.first else { return nil }
         let model = AppModel(folder: .temporaryDirectory.appending(path: "screen-check-\(UUID().uuidString)", directoryHint: .isDirectory))
         guard screen != "start" else { return model }
         Task {
             while model.launch == .loading { try? await Task.sleep(for: .milliseconds(40)) }
             model.updateNotices { $0.isOn = false }
-            model.start(with: Money(minor: 171_500))
+            model.start(with: Money(minor: 6_240_000))
             guard screen != "empty" else { return }
             await fill(model)
             switch screen {
             case "thing": model.path = model.openPlans.first.map { [.thing($0.id)] } ?? []
+            case "doubt": model.path = model.openPlans.last.map { [.thing($0.id)] } ?? []
             case "month": model.path = [.month]
             case "settings": model.path = [.settings]
             case "loans": model.path = [.loans]
             case "convert": model.path = [.converter]
+            case "bought": model.path = [.bought]
             default: break
             }
         }
@@ -27,33 +39,46 @@ enum ScreenCheck {
     }
 
     private static func fill(_ model: AppModel) async {
-        let loan = Loan(direction: .lent, person: "Sam", reason: "Train ticket", day: model.today.adding(days: 6), createdOn: model.today)
-        model.change { book throws(BookProblem) in
-            try book.setSalary(Money(minor: 90_000), reason: "Salary", dayOfMonth: model.today.adding(days: 12).day, after: model.today)
-            try book.add(loan, of: model.entry(Money(minor: 4_000)))
-            book.setLimit(Money(minor: 8_000), for: .eatingOut)
-        }
-        let things: [(String, String, String, Int, Int, Int?)] = [
-            ("Desk lamp", "lamp.desk.fill", "The room is too dark to read in after four.", 65, 65, 5),
-            ("Backpack", "backpack.fill", "One bag for work and weekends.", 95, 19, nil),
-            ("Running shoes", "shoe.fill", "My old pair has worn through, and the 10k is in spring.", 120, 72, 17),
+        let today = model.today
+        let isPayday = sheet == "split"
+        let loans = [
+            Loan(direction: .lent, person: "Sam", reason: "Train ticket", day: today.adding(days: 6), createdOn: today),
+            Loan(direction: .borrowed, person: "Noor", reason: "", day: nil, createdOn: today),
         ]
-        for (name, symbol, reason, price, held, days) in things {
+        model.change { book throws(BookProblem) in
+            let day = isPayday ? today : today.adding(days: 12)
+            try book.setSalary(Money(minor: 4_500_000), reason: "Salary", dayOfMonth: day.day, after: today.adding(days: isPayday ? -1 : 0))
+            for loan in loans { try book.add(loan, of: model.entry(Money(minor: 120_000))) }
+            try book.add(Schedule(kind: .expense(.home), amount: Money(minor: 1_400_000), reason: "Rent", cadence: .monthly, start: today.adding(days: 5)))
+            book.setLimit(Money(minor: 300_000), for: .eatingOut)
+        }
+        let things: [(String, String, UIColor, String, Int, Int, Int?, Int)] = [
+            ("Tent", "tent.fill", .systemGreen, "To sleep outside more often this year.", 12_400, 12_400, nil, 20),
+            ("Desk lamp", "lamp.desk.fill", .systemOrange, "The room is too dark to read in after four.", 3_200, 640, nil, 9),
+            ("Backpack", "backpack.fill", .systemBlue, "One bag for work and weekends.", 6_800, 1_500, 40, 3),
+            ("Running shoes", "shoe.fill", .systemRed, "My old pair has worn through, and the 10k is in spring.", 8_500, 5_100, 17, 2),
+        ]
+        for (name, symbol, colour, reason, price, held, days, age) in things {
             let config = UIImage.SymbolConfiguration(pointSize: 300)
-            let image = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(.systemRed, renderingMode: .alwaysOriginal)
-            let data = image?.pngData() ?? Data()
+            let image = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(colour, renderingMode: .alwaysOriginal)
+            // Real photos show the look better, but are not ours to publish, so they are copied to the phone by hand.
+            let real = try? Data(contentsOf: .documentsDirectory.appending(path: "\(name).png"))
+            let data = real ?? image?.pngData() ?? Data()
             let photo = try? await model.shelf.add(LiftedPhoto(jpeg: data, cutout: data, objectFrame: nil))
             let plan = Plan(
-                name: name, price: Money(minor: price * 100), reason: reason,
-                day: days.map { model.today.adding(days: $0) }, photos: photo.map { [$0] } ?? [], createdOn: model.today
+                name: name, price: Money(minor: price * 100), reason: reason, day: days.map { today.adding(days: $0) },
+                photos: photo.map { [$0] } ?? [], createdOn: today.adding(days: -age)
             )
+            let spent = model.entry(Money(minor: price * 9), reason: "Lunch with the team", on: today.adding(days: -age))
             model.change { book throws(BookProblem) in
                 try book.add(plan)
                 try book.setAside(model.entry(Money(minor: held * 100)), for: plan.id)
-                try book.spend(model.entry(Money(minor: price * 21), reason: "Lunch", on: model.today.adding(days: -(days ?? 2))), on: .eatingOut)
+                try book.spend(spent, on: name == "Tent" ? .groceries : .eatingOut)
+                if name == "Tent" { try book.buy(plan.id, paying: model.entry(Money(minor: 1_190_000))) }
             }
             model.shownThing = plan.id
         }
+        model.wake()
     }
 }
 #endif

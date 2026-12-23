@@ -35,7 +35,8 @@ extension LocalDay {
         case 0: "Today"
         case 1: "Tomorrow"
         case -1: "Yesterday"
-        default: year == today.year ? noon.formatted(.dateTime.day().month(.wide)) : noon.formatted(.dateTime.day().month(.wide).year())
+        // The year only helps when the day is far away.
+        default: abs(today.days(until: self)) < 180 ? noon.formatted(.dateTime.day().month(.wide)) : noon.formatted(.dateTime.day().month(.wide).year())
         }
     }
 

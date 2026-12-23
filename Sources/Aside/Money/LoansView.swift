@@ -25,6 +25,9 @@ struct LoansView: View {
             Button("Add") { isAdding = true }.buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 8).background(Color.ground)
         }
         .screenLook()
+        #if DEBUG
+        .onAppear { isAdding = ScreenCheck.sheet == "add" }
+        #endif
         .sheet(isPresented: $isAdding) { LoanForm().sheetLook() }
         .sheet(item: $paying) { loan in
             let left = model.book.left(of: loan)
@@ -58,9 +61,10 @@ struct LoansView: View {
     }
 
     private func note(_ loan: Loan) -> String? {
-        let day = loan.day.map { $0 < model.today ? "Was due \($0.name(from: model.today))" : "Due \($0.name(from: model.today))" }
+        let day = loan.day.map { $0 < model.today ? "was due \($0.name(from: model.today))" : "due \($0.name(from: model.today))" }
         let parts = [loan.reason.isEmpty ? nil : loan.reason, day].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        let note = parts.joined(separator: ", ")
+        return note.isEmpty ? nil : note.prefix(1).uppercased() + note.dropFirst()
     }
 }
 

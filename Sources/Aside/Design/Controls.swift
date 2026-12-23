@@ -10,7 +10,7 @@ struct BigMoney: View {
     var body: some View {
         Text(model.text(money, in: currency))
             .font(.host(size, like: .largeTitle))
-            .tracking(-size * 0.05)
+            .tracking(-size * 0.028)
             .lineLimit(1)
             .minimumScaleFactor(0.4)
             .contentTransition(.numericText(value: Double(money.minor)))
@@ -78,7 +78,7 @@ struct Chip: View {
     var body: some View {
         Text(text)
             .font(.host(16, .medium))
-            .padding(.horizontal, 17)
+            .padding(.horizontal, 15)
             .frame(minHeight: 44)
             .foregroundStyle(isOn ? Color.ground : Color.ink)
             .background(isOn ? Color.ink : Color.soft, in: .capsule)

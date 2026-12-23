@@ -60,9 +60,9 @@ private struct Ghost: ViewModifier {
 
     func body(content: Content) -> some View {
         if scheme == .dark {
-            content.grayscale(1).contrast(0.7).brightness(0.05).opacity(0.3)
+            content.grayscale(1).contrast(0.7).brightness(0.08).opacity(0.38)
         } else {
-            content.grayscale(1).contrast(0.45).brightness(0.28).opacity(0.42)
+            content.grayscale(1).contrast(0.5).brightness(0.2).opacity(0.5)
         }
     }
 }
