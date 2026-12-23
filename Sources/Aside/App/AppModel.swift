@@ -1,0 +1,165 @@
+import AsideCore
+import Observation
+import SwiftUI
+
+enum Route: Hashable {
+    case thing(Plan.ID)
+    case month, settings, bought
+}
+
+@Observable
+final class AppModel {
+    enum Launch: Equatable {
+        case loading, ready
+        case blocked(String)
+    }
+
+    private(set) var launch = Launch.loading
+    private(set) var state = AppState(book: Book(currency: .current(.current)))
+    private(set) var today = LocalDay(.now, in: .current)
+    var path: [Route] = []
+    var shownThing: Plan.ID?
+    var recoveryMessage: String?
+    private(set) var couldNotSave = false
+
+    let shelf: PhotoShelf
+    let feel = Feel()
+    @ObservationIgnored private let store: StateStore
+    @ObservationIgnored private let notifier = Notifier()
+    @ObservationIgnored private var pendingSave: AppState?
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    init(folder: URL) {
+        store = StateStore(directory: folder, currency: .current(.current))
+        shelf = PhotoShelf(files: PhotoFiles(directory: folder.appending(path: "Photos", directoryHint: .isDirectory)))
+        notifier.onOpen = { [weak self] in self?.open($0) }
+    }
+
+    var book: Book { state.book }
+    var free: Money { book.balances.free }
+    var openPlans: [Plan] { book.plans.filter(\.isOpen).reversed() }
+    var format: MoneyFormat { MoneyFormat(currency: book.currency, locale: .current) }
+
+    func text(_ money: Money) -> String { format.string(money) }
+
+    func load() async {
+        do {
+            let loaded = try await store.load()
+            state = loaded.state
+            switch loaded.origin {
+            case .fresh, .saved: break
+            case .recoveredFromBackup: recoveryMessage = "The last save was damaged, so Aside opened the one before it. Check your latest change."
+            case .startedOver: recoveryMessage = "Your saved money could not be read, so Aside started again. The old file was kept on this iPhone."
+            }
+            launch = .ready
+            shownThing = openPlans.first?.id
+            wake()
+            await shelf.sweep(keeping: book.photos)
+        } catch StateStoreProblem.madeByNewerVersion {
+            launch = .blocked("Your money was saved by a newer version of Aside. Update the app to open it.")
+        } catch {
+            launch = .blocked("Aside could not read its file. Restart your iPhone, then open Aside again. Nothing has been changed.")
+        }
+    }
+
+    /// Runs whatever fell due while the app was closed.
+    func wake() {
+        guard launch == .ready else { return }
+        today = LocalDay(.now, in: .current)
+        var next = state
+        let results = next.book.run(through: today, at: .now)
+        if !results.isEmpty {
+            state = next
+            save()
+            notifier.show(planner.now(results, in: book, at: .now), pictures: picture)
+        }
+        plan()
+    }
+
+    @discardableResult
+    func change(_ edit: (inout Book) throws(BookProblem) -> Void) -> BookProblem? {
+        var next = state
+        do throws(BookProblem) { try edit(&next.book) } catch { return error }
+        guard next != state else { return nil }
+        state = next
+        save()
+        plan()
+        return nil
+    }
+
+    func entry(_ amount: Money, reason: String = "", photos: [Photo] = [], on day: LocalDay? = nil) -> Entry {
+        Entry(amount, reason: reason, photos: photos, day: day ?? today, at: .now)
+    }
+
+    /// Moves money in or out of a plan so that it holds `amount`, and says so in a notification.
+    func hold(_ amount: Money, for plan: Plan) {
+        let held = book.balances.setAside(for: plan.id)
+        guard amount != held else { return }
+        var move: Move?
+        change { book throws(BookProblem) in
+            move = amount > held
+                ? try book.setAside(entry(amount - held), for: plan.id)
+                : try book.putBack(entry(held - amount), from: plan.id)
+        }
+        guard let move else { return feel.refuse() }
+        if amount == plan.price { feel.complete() } else { feel.settle() }
+        announce(move)
+    }
+
+    func announce(_ move: Move) {
+        Task {
+            guard state.notices.isOn, await notifier.askPermission() else { return }
+            plan()
+            if let notice = planner.now(move, in: book) { notifier.show([notice], pictures: picture) }
+        }
+    }
+
+    func start(with amount: Money) {
+        change { book throws(BookProblem) in _ = try book.correctFree(to: entry(amount, reason: "What I had at the start")) }
+        state.hasStarted = true
+        save()
+    }
+
+    func updateNotices(_ edit: (inout NoticeSettings) -> Void) {
+        edit(&state.notices)
+        save()
+        plan()
+    }
+
+    func notificationsRefused() async -> Bool { await notifier.isRefused() }
+
+    func retrySave() { save() }
+
+    private var planner: NoticePlanner { NoticePlanner(format: format, settings: state.notices, calendar: .current) }
+
+    private func plan() { notifier.replaceUpcoming(planner.upcoming(book, after: .now)) }
+
+    private func picture(_ id: Plan.ID?) -> URL? {
+        id.flatMap(book.plan)?.photos.first.map(shelf.noticePicture)
+    }
+
+    private func open(_ id: Plan.ID) {
+        guard let plan = book.plan(id), plan.isOpen else { return }
+        shownThing = id
+        path = [.thing(id)]
+    }
+
+    private func save() {
+        pendingSave = state
+        guard saving == nil else { return }
+        saving = Task {
+            while let next = pendingSave {
+                pendingSave = nil
+                do {
+                    try await store.save(next)
+                    couldNotSave = false
+                } catch {
+                    if pendingSave == nil { pendingSave = next }
+                    couldNotSave = true
+                    break
+                }
+            }
+            saving = nil
+        }
+    }
+}

@@ -11,3 +11,12 @@
 - **Only income and expenses can be edited or deleted.** Plan moves are undone by putting money back.
 - **Notifications are local.** The app plays the schedules forward to know each amount, and plans them again after every change.
 - **A save is refused until a load has worked**, so a failed read can never replace a real book with an empty one.
+
+## Look and feel
+
+- **Direction A, "Colour", was picked on 23 December 2026** from three working prototypes. A thing starts grey and gets its colour as money is set aside, so there are no progress bars.
+- **The interface has no accent colour.** The photos bring the colour.
+- **Dragging up on a thing sets money aside.** Every drag also has a typed version, and VoiceOver can do it by swiping up and down.
+- **Photos lose their background on the phone** with Apple's Vision framework. A photo with no clear object is shown whole. Saved copies leave out the place and time stored in the original.
+- **Notification permission is asked for the first time money moves**, when the reason is obvious.
+- **Host Grotesk is bundled** under the SIL Open Font License, cut into three weights and renamed.

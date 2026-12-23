@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#ECECED"/>
+  <circle cx="512" cy="512" r="300" fill="#CDCED1"/>
+  <clipPath id="fill"><path d="M0 486 L1024 398 V1024 H0 Z"/></clipPath>
+  <circle cx="512" cy="512" r="300" fill="#E0241B" clip-path="url(#fill)"/>
+</svg>

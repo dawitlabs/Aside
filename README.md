@@ -2,7 +2,7 @@
 
 A native iPhone app for spending on purpose. You see what is free to spend, plan the things you want, and set money aside for them until the day you buy.
 
-**Status:** early. The money rules are written and tested. There are no screens yet.
+**Status:** early. The money rules are tested. The screens are built, but not yet checked on an iPhone.
 
 ## How the money works
 
@@ -19,6 +19,12 @@ Everything stays on the phone. There is no account and no server.
 
 ```bash
 swift test --package-path Packages/AsideCore
+```
+
+`Sources/Aside` is the SwiftUI app. It builds on Linux with [xtool](https://github.com/xtool-org/xtool):
+
+```bash
+xtool dev build -c release
 ```
 
 The reasons behind the rules are in [docs/decisions.md](docs/decisions.md).

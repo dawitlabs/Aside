@@ -1,0 +1,11 @@
+version: 1
+bundleID: dev.dawit.aside
+product: Aside
+infoPath: App/Info.plist
+iconPath: Artwork/AppIcon.png
+resources:
+  - App/PrivacyInfo.xcprivacy
+  - App/AsideHost-Regular.ttf
+  - App/AsideHost-Medium.ttf
+  - App/AsideHost-SemiBold.ttf
+  - App/HostGrotesk-OFL.txt

@@ -1,0 +1,45 @@
+import AsideCore
+import UIKit
+
+/// Keeps photos on disk and the ones on screen in memory.
+final class PhotoShelf {
+    private let files: PhotoFiles
+    private let memory = NSCache<NSString, UIImage>()
+
+    init(files: PhotoFiles) {
+        self.files = files
+        memory.totalCostLimit = 120_000_000
+    }
+
+    func picture(_ photo: Photo) -> Picture? {
+        if let cutout = image(files.cutoutURL(for: photo)) { return Picture(image: cutout, isCutout: true) }
+        return image(files.url(for: photo)).map { Picture(image: $0, isCutout: false) }
+    }
+
+    func original(_ photo: Photo) -> UIImage? { image(files.url(for: photo)) }
+
+    func noticePicture(_ photo: Photo) -> URL {
+        let cutout = files.cutoutURL(for: photo)
+        return FileManager.default.fileExists(atPath: cutout.path) ? cutout : files.url(for: photo)
+    }
+
+    func add(_ lifted: LiftedPhoto) async throws -> Photo { try await files.add(lifted.jpeg, cutout: lifted.cutout) }
+
+    /// A day's grace, so a photo in a form that is still open is never deleted.
+    func sweep(keeping used: Set<Photo>) async {
+        try? await files.sweep(keeping: used, olderThan: .now.addingTimeInterval(-86_400))
+    }
+
+    private func image(_ url: URL) -> UIImage? {
+        let key = url.lastPathComponent as NSString
+        if let kept = memory.object(forKey: key) { return kept }
+        guard let image = UIImage(contentsOfFile: url.path)?.preparingForDisplay() else { return nil }
+        memory.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * image.scale * image.scale) * 4)
+        return image
+    }
+}
+
+struct Picture {
+    let image: UIImage
+    let isCutout: Bool
+}
