@@ -58,11 +58,12 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let files = PhotoFiles(directory: folder)
         let used = try await files.add(Data([1]))
-        let unused = try await files.add(Data([2]))
+        let unused = try await files.add(Data([2]), cutout: Data([3]))
         try await files.sweep(keeping: [used], olderThan: .distantPast)
         #expect(FileManager.default.fileExists(atPath: files.url(for: unused).path))
         try await files.sweep(keeping: [used], olderThan: .distantFuture)
         #expect(FileManager.default.fileExists(atPath: files.url(for: used).path))
         #expect(!FileManager.default.fileExists(atPath: files.url(for: unused).path))
+        #expect(!FileManager.default.fileExists(atPath: files.cutoutURL(for: unused).path))
     }
 }

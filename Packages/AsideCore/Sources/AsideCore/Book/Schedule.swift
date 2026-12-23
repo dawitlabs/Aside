@@ -46,7 +46,7 @@ public struct Schedule: Identifiable, Codable, Hashable, Sendable {
 
     public var nextDay: LocalDay? { isPaused ? nil : cadence.day(runs, from: start) }
 
-    var plan: Plan.ID? {
+    public var plan: Plan.ID? {
         if case .topUp(let plan) = kind { plan } else { nil }
     }
 

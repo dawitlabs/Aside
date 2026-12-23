@@ -51,4 +51,9 @@ import Testing
     func opensAnExistingAmount(minor: Int) {
         #expect(AmountEntry(Money(minor: minor), currency: .dollar).money == Money(minor: minor))
     }
+
+    @Test(arguments: [(65, 1), (120, 1), (240, 2), (900, 5), (1500, 10), (48_000, 200)])
+    func dragsInRoundSteps(price: Int, step: Int) {
+        #expect(Currency.dollar.notch(for: cash(price)) == cash(step))
+    }
 }

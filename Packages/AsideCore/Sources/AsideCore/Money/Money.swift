@@ -29,3 +29,14 @@ extension Money: Codable {
 extension Sequence where Element == Money {
     public func total() -> Money { reduce(.zero, +) }
 }
+
+extension Currency {
+    /// How far one notch of a drag moves the money: about a hundredth of the price, as a round 1, 2 or 5.
+    public func notch(for price: Money) -> Money {
+        let target = max(price.minor / 100, minorPerMajor)
+        var size = minorPerMajor
+        while size * 10 <= target { size *= 10 }
+        let step = [5, 2, 1].first { size * $0 <= target } ?? 1
+        return Money(minor: size * step)
+    }
+}
