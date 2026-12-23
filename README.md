@@ -15,7 +15,7 @@ A native iPhone app for spending on purpose. You see what is free to spend, plan
 - **Left today**: what can be spent each day until the salary, after bills, planned savings and debts.
 - **Loan**: money lent or borrowed, until it is paid back.
 - **Limit**: the most to spend on one category in a month.
-- **Bank messages**: what Ethiopian banks and wallets text you, logged without asking. Apple’s Shortcuts app passes them on.
+- **Bank messages**: what Ethiopian banks and wallets text you, logged without asking, and your balance along with it. Apple’s Shortcuts app passes them on. A second shortcut brings in the old ones.
 - **Currency**: birr to start with, and any other. An expense or price can be typed in another currency and is converted at the day's rate.
 
 Your money and photos stay on the phone. There is no account. The app goes online only to download exchange rates, and never sends an amount.

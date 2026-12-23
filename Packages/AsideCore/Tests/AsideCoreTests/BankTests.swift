@@ -114,7 +114,7 @@ import Testing
         state.take([texts[0]], today: today, at: now)
         state.take([texts[1]], today: today, at: now)
         #expect(state.book.balances.free == cash(9995) && state.banks.total == cash(9995))
-        #expect(state.book.moves.map(\.reason) == ["Start", "Transfer fee"])
+        #expect(state.book.moves.filter { $0.kind != .correction }.map(\.reason) == ["Start", "Transfer fee"])
     }
 
     @Test func aPaymentAndAGiftOfTheSameSizeBothStay() throws {
@@ -127,7 +127,7 @@ import Testing
         var state = try state()
         let text = "Dear Customer, your account 5387****011 has been debited with ETB 100.00 on 2027-01-04. Your current balance is ETB"
         state.take(["\(text) 900.00.", "Dear Customer, your account 5387****011 has been credited with ETB 50.00. Your current balance is ETB 950.00."], today: today, at: now)
-        #expect(state.book.balances.free == cash(9950) && state.banks.accounts.map(\.id) == ["Bank 011"])
+        #expect(state.book.balances.free == cash(950) && state.banks.accounts.map(\.id) == ["Bank 011"])
     }
 
     @Test(arguments: [day(2027, 1, 23), day(2027, 1, 25), day(2027, 1, 27)])
@@ -145,22 +145,48 @@ import Testing
         var state = try state()
         let fee = "Dear Customer, your account 5387****011 has been debited with ETB 100.00 to Shop One. A service fee of ETB 5 has been applied. Your current balance is ETB"
         state.take([paid("1.00", balance: "9,999.00"), "\(fee) 900.00. Dashen Bank", "\(fee) 800.00. Dashen Bank"], today: today, at: now)
-        #expect(state.book.moves.suffix(2).map(\.amount) == [cash(105), cash(100)])
+        #expect(state.book.moves.filter { $0.kind != .correction }.suffix(2).map(\.amount) == [cash(105), cash(100)])
     }
 
-    @Test func matchingTheBanksKeepsWhatIsSetAside() throws {
+    @Test func theBalanceFollowsTheBanksAndKeepsWhatIsSetAside() throws {
         var state = try state()
         let plan = shoes()
         try state.book.add(plan)
         try state.book.setAside(entry(100), for: plan.id)
         state.take([paid("10.00", balance: "7,000.00")], today: today, at: now)
-        try state.matchBanks(reason: "Matched with the bank", today: today, at: now)
         #expect(state.book.balances.total == cash(7000) && state.book.balances.setAside(for: plan.id) == cash(100))
+        try state.book.spend(entry(60, "Bread, in cash"), on: .groceries)
+        #expect(state.book.balances.total == cash(6940))
+        state.take([paid("10.00", balance: "7,000.00")], today: today, at: now)
+        #expect(state.book.balances.total == cash(6940))
+        state.take([paid("20.00", balance: "6,980.00")], today: today, at: now)
+        #expect(state.book.balances.total == cash(6980) && state.book.balances.setAside(for: plan.id) == cash(100))
+    }
+
+    @Test func aMessageWithoutABalanceStillMovesIt() throws {
+        var state = try state()
+        state.take([paid("500.00", balance: "9,500.00")], today: today, at: now)
+        state.take(["Dear Lily your Account 1*****4321 has been debited with ETB 200.00 to Shop Two. Ref No FT27002ABC12. Thank you for Banking with CBE!"], today: today, at: now)
+        #expect(state.book.balances.free == cash(9300) && state.banks.total == cash(9300))
+    }
+
+    /// Nobody types a balance, so the old messages have to lead to it.
+    @Test func oldMessagesGiveSomeoneNewTheirBalance() {
+        var state = AppState(book: Book(currency: .birr))
+        let old = [
+            IncomingMessage(text: paid("300.00", balance: "1,700.00"), day: day(2026, 5, 9)),
+            IncomingMessage(text: paid("200.00", balance: "1,500.00"), day: day(2026, 11, 2)),
+        ]
+        #expect(state.take(old, areHistory: true, today: today, at: now).count == 2)
+        #expect(state.book.balances.free == cash(1500))
+        #expect(state.book.moves.first?.amount == cash(2000) && state.book.moves.first?.day == day(2026, 5, 9))
+        #expect(state.book.moves.filter { $0.kind == .correction }.count == 1)
     }
 
     @Test func splitsTheFileTheShortcutWrites() {
-        let file = "###Jan 3, 2027 at 5:08 PM\nDear A\nline two\n###Your B\n###1/3/2027, 5:08 PM\nDear C"
+        let file = "###2027-01-04\nDear Z\n###2027-01-04\n###Jan 3, 2027 at 5:08 PM\nDear A\nline two\n###Your B\n###1/3/2027, 5:08 PM\nDear C"
         #expect(IncomingMessage.all(in: file, today: today) == [
+            IncomingMessage(text: "Dear Z", day: day(2027, 1, 4)), IncomingMessage(text: "2027-01-04"),
             IncomingMessage(text: "Dear A\nline two", day: day(2027, 1, 3)), IncomingMessage(text: "Your B"), IncomingMessage(text: "1/3/2027, 5:08 PM\nDear C"),
         ])
         #expect(IncomingMessage.all(in: "Dear A one\nDear B two", today: today).map(\.text) == ["Dear A one", "Dear B two"])
@@ -173,10 +199,70 @@ import Testing
         #expect(made.map(\.day) == [day(2027, 1, 2)])
     }
 
-    @Test func leavesOutWhatHappenedBeforeTheFirstEntry() throws {
+    /// Someone who had a balance on 3 January, then brought in what the bank wrote before and since.
+    @Test func oldMessagesFillInThePastAndLeaveTheBalance() throws {
+        var book = Book(currency: .birr)
+        try book.correctFree(to: entry(1000, "What I had at the start", on: day(2027, 1, 3)))
+        var state = AppState(book: book)
+        let old = [
+            IncomingMessage(text: paid("300.00", balance: "1,700.00"), day: day(2026, 5, 9)),
+            IncomingMessage(text: paid("200.00", balance: "1,500.00"), day: day(2026, 11, 2)),
+            IncomingMessage(text: paid("500.00", balance: "1,000.00"), day: day(2027, 1, 3)),
+        ]
+        #expect(state.take(old, areHistory: true, today: today, at: now).map(\.day) == [day(2026, 5, 9), day(2026, 11, 2), day(2027, 1, 3)])
+        #expect(state.book.balances.free == cash(1000))
+        #expect(state.book.moves.first?.amount == cash(2000) && state.book.moves.first?.day == day(2026, 5, 9))
+        #expect(state.book.spending(from: day(2026, 5, 1), through: day(2026, 5, 31)).total == cash(300))
+        #expect(state.banks.total == cash(1000))
+
+        #expect(state.take(old, areHistory: true, today: today, at: now).isEmpty)
+        state.take([IncomingMessage(text: paid("40.00", balance: "960.00"), day: today)], areHistory: true, today: today, at: now)
+        state.take([IncomingMessage(text: paid("10.00", balance: "1,510.00"), day: day(2026, 8, 8))], today: today, at: now)
+        #expect(state.book.balances.free == cash(960) && state.book.moves.first?.amount == cash(2010))
+        #expect(state.banks.total == cash(960))
+    }
+
+    @Test func anOldTransferBetweenYourOwnAccountsOnlyCostsTheFee() throws {
         var state = try state()
-        #expect(state.take([IncomingMessage(text: paid("70.00", balance: "9,430.00"), day: day(2026, 11, 28))], today: today, at: now).isEmpty)
-        #expect(state.book.balances.free == cash(10_000))
+        let old = [Self.sent, Self.arrived].map { IncomingMessage(text: $0, day: day(2026, 6, 1)) }
+        state.take(old, areHistory: true, today: today, at: now)
+        #expect(state.book.balances.free == cash(9995))
+        #expect(state.bankMoves.isEmpty && state.book.moves.last?.reason == "Transfer fee")
+    }
+
+    @Test func anOldBalanceDoesNotReplaceANewerOneFromTheSameDay() throws {
+        var state = try state()
+        state.take([IncomingMessage(text: paid("500.00", balance: "9,500.00"), day: today)], today: today, at: now)
+        state.take([IncomingMessage(text: paid("20.00", balance: "10,000.00"), day: today)], areHistory: true, today: today, at: now)
+        #expect(state.banks.total == cash(9500))
+    }
+
+    @Test func aBalanceCorrectedLaterAlreadyHoldsWhatCameBefore() throws {
+        var state = try state()
+        try state.book.correctFree(to: entry(700, "Counted again", on: today))
+        state.take([IncomingMessage(text: paid("50.00", balance: "700.00"), day: today)], areHistory: true, today: today, at: now)
+        #expect(state.book.balances.free == cash(700) && state.bankMoves.count == 1)
+    }
+
+    @Test func aDateThatDoesNotFitTheArrivalIsNotUsed() throws {
+        var state = try state()
+        let text = paid("50.00", balance: "700.00") + " on 12/11/2026"
+        state.take([IncomingMessage(text: text, day: day(2026, 12, 11))], areHistory: true, today: today, at: now)
+        #expect(state.bankMoves.map(\.day) == [day(2026, 12, 11)])
+    }
+
+    @Test func oldSalariesLeaveTheNextOneAlone() throws {
+        var state = try state(free: 100)
+        try state.book.setSalary(cash(9000), reason: "Salary", dayOfMonth: 25, after: today)
+        state.take([IncomingMessage(text: "Dear Lily your Account 1*****4321 has been credited with ETB 8,870.00 from PAYROLL. Your Current Balance is ETB 8,970.00. Thank you for Banking with CBE!", day: day(2026, 10, 25))], areHistory: true, today: today, at: now)
+        #expect(state.book.balances.free == cash(8970) && state.book.salary?.nextDay == day(2027, 1, 25))
+    }
+
+    @Test func manyOldMessagesAllArrive() throws {
+        var state = try state()
+        let old = (0..<600).map { IncomingMessage(text: paid("\($0 % 90 + 1).00", to: "Shop \($0 % 40 + 10) Trading", balance: "\($0 + 1).00"), day: day(2024, 1, 1).adding(days: $0 / 3)) }
+        state.take(old, areHistory: true, today: today, at: now)
+        #expect(state.book.moves.count == 602 && state.book.balances.free == cash(600))
     }
 
     @Test func oneAccountWrittenInSeveralWaysStaysOne() throws {
@@ -186,8 +272,8 @@ import Testing
         #expect(state.banks.accounts.map(\.id) == ["Awash 345"] && state.banks.total == cash(120))
         state.take([credit(" 1*****999", "50.00"), credit("", "7.00")], today: today, at: now)
         #expect(state.banks.accounts.map(\.id) == ["Awash 345", "Awash 999"] && state.banks.total == cash(170))
-        state.forgetAccount("Awash 999")
-        #expect(state.banks.total == cash(120))
+        state.forgetAccount("Awash 999", today: today, at: now)
+        #expect(state.banks.total == cash(120) && state.book.balances.free == cash(120))
     }
 
     @Test func theInboxKeepsMessagesUntilTheyAreSaved() async throws {
@@ -198,9 +284,11 @@ import Testing
         try Data("###one".utf8).write(to: folder.appending(path: "messages.txt"))
         try Data("mine".utf8).write(to: folder.appending(path: "photo.jpg"))
         #expect(try await inbox.collect().map(\.text) == ["###one"])
+        try Data("###past".utf8).write(to: folder.appending(path: "History.txt"))
         try Data("###two".utf8).write(to: folder.appending(path: "messages.txt"))
         let drops = try await inbox.collect()
-        #expect(Set(drops.map(\.text)) == ["###one", "###two"])
+        #expect(Set(drops.map(\.text)) == ["###one", "###two", "###past"])
+        #expect(drops.filter(\.isHistory).map(\.text) == ["###past"])
         await inbox.clear(drops.map(\.file))
         #expect(try await inbox.collect().isEmpty)
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "photo.jpg").path))

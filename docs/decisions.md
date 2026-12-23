@@ -46,9 +46,11 @@
 
 - **iPhone apps can't read messages**, so a Shortcuts automation writes each one to `Bank messages/messages.txt` in Aside's own folder in Files. That is the only folder other apps can see. The money itself is stored somewhere private.
 - **A file and not a Shortcuts action**, because App Intents need a metadata tool from Xcode that was not found for Linux.
+- **The shortcut is shared with an iCloud link**, which the setup screen opens. It asks each person for the folder. On iOS 27 it also brings its two message triggers, ETB and ብር. Older versions of iOS drop them, so people there make the automation themselves. A change to the shortcut needs a new link.
 - **Every message is logged without asking.** This was asked for on 23 December 2026. A message needs a balance or a reference to count, so adverts, codes and failed payments are left out.
 - **Nothing is counted twice.** A repeated message, an entry typed by hand for the same amount within a day, and the scheduled salary are all recognised.
 - **Money moved between your own accounts cancels out**, if one message names the other account. Only the fee stays.
-- **Messages from before the first entry are left out**, because that money is already in the balance someone typed.
+- **In birr the balance is what the banks say, and nobody types it.** This was asked for on 23 December 2026. Each message that changes something makes the free balance the banks' total without the money that is set aside. An entry typed by hand counts until the next message, so cash is not tracked for long. Other currencies have no bank messages, so there the balance is still typed.
+- **Old messages come in through a second shortcut**, which finds them with Find Message (iOS 26 and later) and writes `history.txt`. They fill in the past. The first balance is worked out backwards, so that everything since leads to the newest balance.
 - **A fake message can be logged.** The text does not prove who sent it, and the setup screen says so.
 - **The wording comes from public samples** for CBE, telebirr, Awash, Dashen and Abyssinia. Other banks use the same general rules and have not been checked against real messages.

@@ -52,7 +52,7 @@ public struct IncomingMessage: Equatable, Sendable {
             guard !whole.isEmpty else { return nil }
             let lines = whole.split(separator: "\n", maxSplits: 1).map(String.init)
             // A date with slashes could mean two different days, so it is not used.
-            guard lines.count == 2, lines[0].count < 50, !lines[0].contains("/"), let day = BankReader.day(in: lines[0], today: today) else { return IncomingMessage(text: whole) }
+            guard lines.count == 2, lines[0].count < 50, !lines[0].contains("/"), let day = BankReader.day(in: lines[0], today: today, within: 36_500) else { return IncomingMessage(text: whole) }
             return IncomingMessage(text: lines[1].trimmingCharacters(in: .whitespacesAndNewlines), day: day)
         }
     }
@@ -81,7 +81,8 @@ public enum BankReader {
         let text = message.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         var found = BankMessage(text: text, amount: .zero, plain: .zero)
         found.balance = last(#"(?:balance|\bbal\b).{0,45}?"# + birr + "(\(number))", in: text) ?? last("ቀሪ.{0,30}?(\(number))", in: text)
-        found.bank = bank(in: text)
+        let named = named(in: text)
+        found.bank = bank(among: named, in: text)
         found.digits = first(#"your (?:\w+ )?account(?: number)?\W{0,3}(\d*\*+\d+)"#, in: text)?.split(separator: "*").last.map(String.init)
 
         if matches(#"(?:otp|code|pin|password)\s*(?:is|:)?\s*\d{4,}"#, in: text) { return .nothing }
@@ -104,7 +105,7 @@ public enum BankReader {
         found.who = found.isBill ? (matches("package", in: text) ? "Internet package" : "Airtime") : who(isIn: phrase.isIn, in: text)
 
         found.isCash = !phrase.isIn && found.who == nil && matches(#"\batm\b|withdraw|\bcash\b"#, in: text)
-        found.mentions = banks.filter { matches(#"(?<![a-z])(?:\#($0.pattern))"#, in: text) }.map(\.name) + captures(#"\*+(\d+)"#, in: text)
+        found.mentions = named.map(\.name) + captures(#"\*+(\d+)"#, in: text)
         return found.balance == nil && found.reference == nil ? .nothing : .moved(found)
     }
 
@@ -133,7 +134,16 @@ public enum BankReader {
         return captures(#"(?:\#(kinds))\s*(?:of|is|:)?\s*(?:\#(birr))?(\#(number))"#, in: clean).compactMap(money).total()
     }
 
-    private static func bank(in text: String) -> String? {
+    private static let anyBank = #"(?<![a-z])(?:"# + banks.map(\.pattern).joined(separator: "|") + ")"
+
+    /// One pass finds the few names that are there, so that the other thirty are not searched for one by one.
+    private static func named(in text: String) -> [(name: String, pattern: String)] {
+        let whole = text as NSString
+        let hits = Set(ranges(anyBank, in: text).map { whole.substring(with: $0).lowercased() }).joined(separator: " | ")
+        return hits.isEmpty ? [] : banks.filter { matches(#"(?<![a-z])(?:\#($0.pattern))"#, in: hits) }
+    }
+
+    private static func bank(among banks: [(name: String, pattern: String)], in text: String) -> String? {
         let whole = text as NSString
         var best: (name: String, end: Int)?
         for bank in banks {
@@ -165,8 +175,8 @@ public enum BankReader {
         return nil
     }
 
-    /// Only a believable day counts: not in the future, and at most two months old.
-    static func day(in text: String, today: LocalDay) -> LocalDay? {
+    /// Only a believable day counts: not in the future, and not much older than the message.
+    static func day(in text: String, today: LocalDay, within days: Int = 62) -> LocalDay? {
         let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
         var found: LocalDay?
         if let parts = groups(#"\b(\d{4})-(\d{2})-(\d{2})"#, in: text), let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) {
@@ -180,7 +190,7 @@ public enum BankReader {
                   let month = months.firstIndex(of: parts[0].lowercased()) {
             found = LocalDay(year: year, month: month + 1, day: day)
         }
-        guard let found, (1...12).contains(found.month), (1...31).contains(found.day), (0...62).contains(found.days(until: today)) else { return nil }
+        guard let found, (1...12).contains(found.month), (1...31).contains(found.day), (0...days).contains(found.days(until: today)) else { return nil }
         return found
     }
 
@@ -202,8 +212,13 @@ public enum BankReader {
         results(pattern, in: text).first.map { match in (1..<match.numberOfRanges).map { (text as NSString).substring(with: match.range(at: $0)) } }
     }
 
+    /// Compiling a pattern costs more than using it. `NSCache` may be used from any thread.
+    nonisolated(unsafe) private static let expressions = NSCache<NSString, NSRegularExpression>()
+
     private static func results(_ pattern: String, in text: String) -> [NSTextCheckingResult] {
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+        let key = pattern as NSString
+        guard let expression = try? expressions.object(forKey: key) ?? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+        expressions.setObject(expression, forKey: key)
         return expression.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
     }
 }

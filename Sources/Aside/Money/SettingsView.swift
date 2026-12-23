@@ -22,7 +22,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Settings").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
                 Button { setsSalary = true } label: { FactRow("Salary", note: salaryNote, value: model.book.salary.map { model.text($0.amount) } ?? "Set") }
-                if model.readsBank { NavigationLink(value: Route.bank) { FactRow("Bank messages", note: "Logs what your bank texts you", value: model.state.banks.accounts.isEmpty ? "Set up" : "Open") } }
+                if model.readsBank { NavigationLink(value: Route.bank) { FactRow("Bank messages", note: "Your balance comes from here", value: model.state.banks.accounts.isEmpty ? "Set up" : "Open") } }
                 Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } }))
                     .tint(Color(uiColor: .systemGreen))
                     .frame(minHeight: 52)
@@ -33,7 +33,7 @@ struct SettingsView: View {
                 Toggle("Lock with Face ID", isOn: Binding(get: { model.state.asksForFace ?? false }, set: { on in Task { if await !model.lockWithFace(on) { model.feel.refuse() } } }))
                     .tint(Color(uiColor: .systemGreen))
                     .frame(minHeight: 52)
-                Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) }
+                if !model.readsBank { Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) } }
                 Button { picksCurrency = true } label: { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) }
                 if let problem { Text(problem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
                 NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }

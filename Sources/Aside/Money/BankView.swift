@@ -4,8 +4,7 @@ import SwiftUI
 /// What the bank messages say, next to what Aside counts.
 struct BankView: View {
     @Environment(AppModel.self) private var model
-    @State private var showsGuide = false
-    @State private var asksToMatch = false
+    @State private var guide: BankGuide.Kind?
     @State private var editing: Move?
     @State private var answer: String?
 
@@ -15,11 +14,11 @@ struct BankView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if banks.accounts.isEmpty {
                     Text("Bank messages").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2)
-                    Text("Your bank texts you when money moves. Your iPhone can pass those messages to Aside, and Aside logs them by itself.").foregroundStyle(Color.quiet).padding(.top, 14)
+                    Text("Your bank texts you when money moves. Your iPhone can pass those messages to Aside. Aside logs them by itself, and your balance is what your bank says it is.").foregroundStyle(Color.quiet).padding(.top, 14)
                 } else {
                     Text("In your banks").foregroundStyle(Color.quiet)
                     BigMoney(money: banks.total, size: 64)
-                    difference(banks.total)
+                    Text("Your balance follows your banks. What you type yourself counts until the next message.").foregroundStyle(Color.quiet).padding(.top, 4).padding(.bottom, 20)
                     ForEach(banks.accounts) { account in
                         Menu {
                             Button("Stop counting this account", systemImage: "trash", role: .destructive) { model.forgetAccount(account.id) }
@@ -27,6 +26,9 @@ struct BankView: View {
                             FactRow(account.id, note: account.day.name(from: model.today), value: model.text(account.balance))
                         }
                     }
+                }
+                if #available(iOS 26, *) {
+                    Button { guide = .old } label: { FactRow("Bring in old messages", note: importNote, value: "Open") }.padding(.top, 14)
                 }
                 if !moves.isEmpty {
                     Text("From your messages").font(.heading).padding(.top, 26).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
@@ -41,33 +43,21 @@ struct BankView: View {
         .safeAreaInset(edge: .bottom) { actions(isNew: banks.accounts.isEmpty) }
         .screenLook()
         #if DEBUG
-        .onAppear { showsGuide = ScreenCheck.sheet == "guide" }
+        .onAppear { guide = ScreenCheck.sheet.flatMap(BankGuide.Kind.init) }
         #endif
-        .sheet(isPresented: $showsGuide) { BankGuide().sheetLook() }
+        .sheet(item: $guide) { BankGuide(kind: $0).sheetLook() }
         .sheet(item: $editing) { SpendView(editing: $0).sheetLook() }
-        .confirmationDialog("Make Aside match your banks?", isPresented: $asksToMatch, titleVisibility: .visible) {
-            Button("Match") {
-                let problem = model.matchBanks()
-                answer = problem?.message(model.format)
-                if problem == nil { model.feel.settle() } else { model.feel.refuse() }
-            }
-        } message: { Text("Aside will count \(model.text(banks.total)) in total. Money set aside stays set aside. Cash in your hand is not in your banks, so it is left out.") }
     }
 
-    @ViewBuilder
-    private func difference(_ total: Money) -> some View {
-        let counted = model.book.balances.total
-        let gap = counted > total ? counted - total : total - counted
-        VStack(alignment: .leading, spacing: 14) {
-            Text(gap == .zero ? "The same as Aside counts." : "Aside counts \(model.text(counted)). That is \(model.text(gap)) \(counted > total ? "more" : "less").").foregroundStyle(Color.quiet)
-            if gap != .zero { Button { asksToMatch = true } label: { Chip(text: "Match my banks", isOn: false) } }
-        }
-        .padding(.top, 4).padding(.bottom, 20)
+    private var importNote: String {
+        if model.isReadingBank { return "Reading them now" }
+        guard let count = model.importedCount else { return "See what you spent before Aside" }
+        return count == 0 ? "Nothing new was found" : count == 1 ? "1 old entry added" : "\(count) old entries added"
     }
 
     private func actions(isNew: Bool) -> some View {
         VStack(spacing: 10) {
-            Button(isNew ? "Set it up" : "How to set it up") { showsGuide = true }.buttonStyle(MainButton(isSoft: !isNew))
+            Button(isNew ? "Set it up" : "How to set it up") { guide = .new }.buttonStyle(MainButton(isSoft: !isNew))
             PasteButton(payloadType: String.self) { @Sendable texts in Task { @MainActor in paste(texts) } }
                 .labelStyle(.titleAndIcon)
                 .buttonBorderShape(.capsule)
@@ -95,19 +85,39 @@ struct BankView: View {
 }
 
 struct BankGuide: View {
+    enum Kind: String, Identifiable { case new, old; var id: Self { self } }
+
     @Environment(\.openURL) private var openURL
-    private let steps: [(title: String, text: String)] = [
-        ("Make an automation", "In Shortcuts, tap Automation, then the plus, then Message."),
-        ("Choose the messages", "Under Message Contains, type ETB. That covers every bank. Choose Run Immediately, then Next."),
-        ("Add the Text action", "Start with a new blank automation and add Text. Type ###, add Current Date, start a new line, then add Shortcut Input."),
-        ("Save it for Aside", "Add Append to Text File. For the folder choose On My iPhone, Aside, Bank messages. For the file path type messages.txt."),
-    ]
+    let kind: Kind
+
+    private var link: URL? {
+        switch kind {
+        case .new: URL(string: "https://www.icloud.com/shortcuts/d1ce20ee7acd4d91bb79bda1436f25ea")
+        case .old: URL(string: "https://www.icloud.com/shortcuts/6e8f7c124abe4e61a4e49a44ec8be913")
+        }
+    }
+
+    private var steps: [(title: String, text: String)] {
+        let start = [
+            ("Get the shortcut", "Tap the button below, then add the shortcut in Apple’s Shortcuts app."),
+            ("Choose the folder", "When it asks, choose On My iPhone, then Aside, then Bank messages."),
+        ]
+        if kind == .old {
+            return start + [("Run it once", "Tap Aside Old Messages in Shortcuts and allow what it asks for. Many messages can take a while. Then open Aside again.")]
+        }
+        // Since iOS 27 a shared shortcut brings its automation along. Before that, each person has to make it.
+        if #available(iOS 27, *) {
+            return start + [("Check that it is on", "Open Aside Bank Message in Shortcuts. Automation should be on for both messages, and Confirm Before Run should be off.")]
+        }
+        return start + [("Make it run by itself", "In Shortcuts, tap Automation, then the plus, then Message. Under Message Contains type ETB. Choose Run Immediately, then Next, then Aside Bank Message.")]
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Set it up once").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2)
-                Text("Apps can’t read messages on iPhone, so Apple’s Shortcuts app passes them on. It takes about two minutes.").foregroundStyle(Color.quiet).padding(.top, 10).padding(.bottom, 12)
+                Text(kind == .new ? "Set it up once" : "Your old messages").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2)
+                Text(kind == .new ? "Apps can’t read messages on iPhone, so Apple’s Shortcuts app passes them on." : "Aside adds what your bank texted you before you started. Your balance becomes what the newest message says.")
+                    .foregroundStyle(Color.quiet).padding(.top, 10).padding(.bottom, 12)
                 ForEach(Array(steps.enumerated()), id: \.offset) { place, step in
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         Text("\(place + 1)").font(.title28).frame(width: 24, alignment: .leading)
@@ -119,14 +129,14 @@ struct BankGuide: View {
                     .padding(.vertical, 12)
                     .accessibilityElement(children: .combine)
                 }
-                Text("If your bank writes in Amharic, make a second one with ብር instead of ETB.").foregroundStyle(Color.quiet).padding(.top, 12)
-                Text("The messages stay on this iPhone, and Aside deletes them after reading.").foregroundStyle(Color.quiet).padding(.top, 12)
-                Text("Aside can’t tell a fake bank message from a real one. Check with your bank before you trust a payment.").padding(.top, 12)
+                if kind == .new, #unavailable(iOS 27) { Text("If your bank writes in Amharic, make a second automation with ብር instead of ETB.").foregroundStyle(Color.quiet).padding(.top, 12) }
+                Text("The messages stay on this iPhone, and Aside deletes its copy after reading.").foregroundStyle(Color.quiet).padding(.top, 12)
+                if kind == .new { Text("Aside can’t tell a fake bank message from a real one. Check with your bank before you trust a payment.").padding(.top, 12) }
             }
             .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 20)
         }
         .safeAreaInset(edge: .bottom) {
-            Button("Open Shortcuts") { if let url = URL(string: "shortcuts://") { openURL(url) } }
+            Button("Get the shortcut") { if let link { openURL(link) } }
                 .buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 8).background(Color.ground)
         }
         .presentationDetents([.large])

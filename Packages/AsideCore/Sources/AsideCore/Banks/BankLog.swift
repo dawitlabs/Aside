@@ -25,8 +25,10 @@ public struct BankLog: Codable, Equatable, Sendable {
     }
 
     public internal(set) var accounts: [BankAccount] = []
-    var seen: [String] = []
+    var seen: Set<String> = []
     var logged: [Logged] = []
+    /// The day the owner typed a balance. What the banks wrote before it is history.
+    var startedOn: LocalDay?
 
     public var total: Money { accounts.map(\.balance).total() }
 }
@@ -34,69 +36,98 @@ public struct BankLog: Codable, Equatable, Sendable {
 extension AppState {
     public var banks: BankLog { bankLog ?? BankLog() }
 
-    /// Logs every message that moved money, without asking. Returns the moves it made.
+    /// Logs every message that moved money, without asking, and makes the balance what the banks say it is.
+    /// What happened before the owner started only fills in the past. Returns the moves it made.
     @discardableResult
-    public mutating func take(_ messages: [IncomingMessage], today: LocalDay, at now: Date) -> [Move] {
+    public mutating func take(_ messages: [IncomingMessage], areHistory: Bool = false, today: LocalDay, at now: Date) -> [Move] {
         var log = banks
         var made: [Move] = []
-        for incoming in messages {
+        let startedOn = log.startedOn ?? book.moves.first?.day ?? today
+        log.startedOn = startedOn
+        var history = Money.zero, oldest = startedOn
+        // A balance that was corrected later already holds everything up to that day.
+        let settledOn = max(startedOn, book.moves.last { $0.kind == .correction }?.day ?? startedOn)
+        let known = log.accounts
+        // Old messages are compared with each other, and not with the newest balance.
+        if areHistory { for index in known.indices { log.accounts[index].day = LocalDay(year: 1, month: 1, day: 1) } }
+        for incoming in areHistory ? messages.sorted(by: { ($0.day ?? today) < ($1.day ?? today) }) : messages {
             let mark = Self.mark(incoming.text)
             guard !log.seen.contains(mark) else { continue }
-            log.seen.append(mark)
-            switch BankReader.read(incoming.text, today: today) {
+            log.seen.insert(mark)
+            switch BankReader.read(incoming.text, today: incoming.day ?? today) {
             case .nothing: break
             case .balanceOnly(var message):
-                message.day = message.day ?? incoming.day
+                message.day = Self.day(of: message, in: incoming)
                 log.settleAccount(of: &message)
                 log.note(message, on: today)
             case .moved(var message):
-                message.day = message.day ?? incoming.day
+                message.day = Self.day(of: message, in: incoming)
                 log.settleAccount(of: &message)
                 let isRepeat = log.isRepeat(message)
                 log.settleAmount(of: &message)
                 log.note(message, on: today)
-                if !isRepeat, let move = file(message, in: &log, today: today, at: now) { made.append(move) }
+                guard !isRepeat else { continue }
+                let day = message.day ?? today
+                let isOld = day < startedOn || (areHistory && day <= settledOn)
+                if message.balance == nil { log.carry(message, on: day) }
+                var change = Money.zero
+                if let move = file(message, isOld: isOld, in: &log, on: day, at: now, change: &change) { made.append(move) }
+                if isOld {
+                    history += change
+                    oldest = min(oldest, day)
+                }
             }
         }
-        log.seen = log.seen.suffix(600)
-        log.logged = log.logged.suffix(200)
+        // An old message from the same day must not replace the balance from a newer one.
+        for (index, account) in known.enumerated() where areHistory && log.accounts[index].day <= account.day {
+            log.accounts[index].balance = account.balance
+            log.accounts[index].day = account.day
+        }
+        let isNew = !made.isEmpty || log.accounts != known
+        if areHistory, isNew, !log.accounts.isEmpty { history = book.balances.total - log.total }
+        if oldest < startedOn || history != .zero { book.openEarlier(on: oldest, before: history, at: now) }
+        if log.logged.count > 3000 { log.logged = log.logged.sorted { $0.day < $1.day }.suffix(3000) }
         bankLog = log
+        if isNew { matchBanks(on: today, at: now) }
         return made
     }
 
-    /// Makes the free balance agree with the banks. Money that is set aside stays set aside.
-    public mutating func matchBanks(reason: String, today: LocalDay, at now: Date) throws(BookProblem) {
-        let free = banks.total - book.balances.setAside
-        try book.correctFree(to: Entry(free, reason: reason, day: today, at: now))
+    /// The banks know the balance. Money that is set aside stays set aside.
+    private mutating func matchBanks(on today: LocalDay, at now: Date) {
+        guard !banks.accounts.isEmpty else { return }
+        _ = try? book.correctFree(to: Entry(banks.total - book.balances.setAside, reason: "Matched with the bank", day: today, at: now))
     }
 
     /// The newest entries that came from messages.
     public var bankMoves: [Move] {
         let ids = Set(banks.logged.map(\.move))
-        return book.moves.reversed().filter { ids.contains($0.id) }
+        return book.moves.reversed().filter { ids.contains($0.id) }.sorted { $0.day > $1.day }
     }
 
-    public mutating func forgetAccount(_ id: BankAccount.ID) { bankLog?.accounts.removeAll { $0.id == id } }
+    public mutating func forgetAccount(_ id: BankAccount.ID, today: LocalDay, at now: Date) {
+        bankLog?.accounts.removeAll { $0.id == id }
+        matchBanks(on: today, at: now)
+    }
 
-    private mutating func file(_ message: BankMessage, in log: inout BankLog, today: LocalDay, at now: Date) -> Move? {
-        let day = message.day ?? today
-        // Money that moved before the first entry is already in the balance the owner typed.
-        if let first = book.moves.first, day < first.day { return nil }
+    private mutating func file(_ message: BankMessage, isOld: Bool, in log: inout BankLog, on day: LocalDay, at now: Date, change: inout Money) -> Move? {
         if let known = alreadyLogged(message, on: day, in: log) {
             log.remember(known, from: message, on: day, isOurs: false)
             return nil
         }
         if let half = log.logged.lastIndex(where: { isOwnTransfer($0, message, on: day) }) {
-            return cancel(log.logged.remove(at: half), with: message, on: day, at: now)
+            return cancel(log.logged.remove(at: half), with: message, on: day, at: now, change: &change)
         }
         let entry = Entry(message.amount, reason: message.reason, day: day, at: now)
         let move: Move?
         if message.direction == .moneyIn {
-            move = message.isSalary ? (try? book.receiveSalary(entry)) : (try? book.earn(entry))
+            move = message.isSalary && !isOld ? (try? book.receiveSalary(entry)) : (try? book.earn(entry))
         } else {
             move = try? book.spend(entry, on: suggestedCategory(for: message))
         }
-        if let move { log.remember(move, from: message, on: day, isOurs: true) }
+        if let move {
+            change = move.changeInFree
+            log.remember(move, from: message, on: day, isOurs: true)
+        }
         return move
     }
 
@@ -112,24 +143,25 @@ extension AppState {
     }
 
     /// Money that only changed accounts was neither spent nor earned. Its fee was.
-    private mutating func cancel(_ half: BankLog.Logged, with message: BankMessage, on day: LocalDay, at now: Date) -> Move? {
-        let sent = half.direction == .moneyOut ? book.moves.first { $0.id == half.move }?.amount ?? half.plain : message.amount
-        try? book.remove(half.move)
-        guard sent > half.plain else { return nil }
-        return try? book.spend(Entry(sent - half.plain, reason: "Transfer fee", day: day, at: now), on: .bills)
+    private mutating func cancel(_ half: BankLog.Logged, with message: BankMessage, on day: LocalDay, at now: Date, change: inout Money) -> Move? {
+        let logged = book.moves.last { $0.id == half.move }
+        let sent = half.direction == .moneyOut ? logged?.amount ?? half.plain : message.amount
+        if let logged, (try? book.remove(half.move)) != nil { change = .zero - logged.changeInFree }
+        guard sent > half.plain, let fee = try? book.spend(Entry(sent - half.plain, reason: "Transfer fee", day: day, at: now), on: .bills) else { return nil }
+        change += fee.changeInFree
+        return fee
     }
 
     /// Something typed by hand, bought from a plan or added by a schedule must not be counted twice.
     private func alreadyLogged(_ message: BankMessage, on day: LocalDay, in log: BankLog) -> Move? {
-        let taken = Set(log.logged.map(\.move))
-        return book.moves.last { move in
-            guard !taken.contains(move.id), move.amount == message.amount || move.amount == message.plain else { return false }
+        book.moves.last { move in
+            guard move.amount == message.amount || move.amount == message.plain else { return false }
             let isSameWay = switch move.kind {
             case .income, .loanIn: message.direction == .moneyIn
             case .expense, .purchase, .loanOut: message.direction == .moneyOut
             case .setAside, .putBack, .correction: false
             }
-            return isSameWay && abs(move.day.days(until: day)) <= (move.schedule == nil ? 1 : 4)
+            return isSameWay && abs(move.day.days(until: day)) <= (move.schedule == nil ? 1 : 4) && !log.logged.contains { $0.move == move.id }
         }
     }
 
@@ -145,8 +177,14 @@ extension AppState {
         return words.first { $0.1.contains { name.contains($0) } }?.0 ?? .other
     }
 
+    /// 03/05 can be two different days. A bank writes within a few days, so anything else means the date was misread.
+    private static func day(of message: BankMessage, in incoming: IncomingMessage) -> LocalDay? {
+        guard let written = message.day, let arrived = incoming.day else { return message.day ?? incoming.day }
+        return (0...3).contains(written.days(until: arrived)) ? written : arrived
+    }
+
     /// The same on every launch, unlike Swift's own hash.
-    private static func mark(_ text: String) -> String {
+    fileprivate static func mark(_ text: String) -> String {
         let plain = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(plain.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }, radix: 16)
     }
@@ -159,8 +197,8 @@ extension BankLog {
         let marks = [
             message.balance.map { "\(message.account)|\(way)|\(message.plain.minor)|\($0.minor)" },
             message.reference.map { "\($0)|\(way)|\(message.account)" },
-        ].compactMap(\.self)
-        defer { seen += marks.filter { !seen.contains($0) } }
+        ].compactMap(\.self).map(AppState.mark)
+        defer { seen.formUnion(marks) }
         return marks.contains(where: seen.contains)
     }
 
@@ -196,6 +234,13 @@ extension BankLog {
         let account = BankAccount(bank: bank, digits: message.digits, balance: balance, day: message.day ?? today)
         guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return accounts.append(account) }
         if accounts[index].day <= account.day { accounts[index] = account }
+    }
+
+    /// Some messages say what moved and leave the balance out.
+    fileprivate mutating func carry(_ message: BankMessage, on day: LocalDay) {
+        guard let index = accounts.firstIndex(where: { $0.id == message.account }), accounts[index].day <= day else { return }
+        accounts[index].balance += message.direction == .moneyIn ? message.amount : .zero - message.amount
+        accounts[index].day = day
     }
 
     fileprivate mutating func remember(_ move: Move, from message: BankMessage, on day: LocalDay, isOurs: Bool) {

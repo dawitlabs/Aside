@@ -256,6 +256,16 @@ public struct Book: Codable, Equatable, Sendable {
         return record(.income, entry, by: salary.id)
     }
 
+    /// Moves the first balance back to an earlier day, so that everything that happened since still leads to the same money.
+    mutating func openEarlier(on day: LocalDay, before change: Money, at now: Date) {
+        if moves.first?.kind == .correction {
+            moves[0].amount -= change
+            moves[0].day = min(moves[0].day, day)
+        } else {
+            moves.insert(Move(id: UUID(), kind: .correction, amount: .zero - change, reason: "What I had at the start", photos: [], day: day, loggedAt: now, schedule: nil, original: nil), at: 0)
+        }
+    }
+
     public mutating func pause(_ id: Schedule.ID) throws(BookProblem) {
         schedules[try schedule(id)].isPaused = true
     }

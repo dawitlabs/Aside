@@ -32,7 +32,9 @@ final class AppModel {
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private let inbox: BankInbox
     @ObservationIgnored private var readFiles: [URL] = []
-    @ObservationIgnored private var isReadingBank = false
+    private(set) var isReadingBank = false
+    /// How many old entries the last import added. Nil until there was one.
+    private(set) var importedCount: Int?
 
     /// `shared` is the only folder other apps can see.
     init(folder: URL, shared: URL) {
@@ -107,7 +109,9 @@ final class AppModel {
         Task { await readBank() }
     }
 
+    /// The banks then say what the balance is, so nobody types it.
     var readsBank: Bool { book.currency == .birr }
+    var needsBank: Bool { readsBank && state.banks.accounts.isEmpty }
 
     private func readBank() async {
         guard !isReadingBank else { return }
@@ -117,8 +121,28 @@ final class AppModel {
             try? await inbox.open()
             return
         }
+        var next = state, seen: AppState, new: [Move] = [], old: [Move] = []
+        // Thousands of old messages take a while. If something was changed meanwhile, start again from that.
+        repeat {
+            seen = state
+            (next, new, old) = await Self.reading(drops, into: seen, today: today)
+        } while state != seen
+        state = next
         readFiles = drops.map(\.file)
-        take(drops.flatMap { IncomingMessage.all(in: $0.text, today: today) })
+        save()
+        plan()
+        new.forEach(warnAboutLimit)
+        if drops.contains(where: \.isHistory) { importedCount = old.count }
+    }
+
+    @concurrent
+    private nonisolated static func reading(_ drops: [BankInbox.Drop], into state: AppState, today: LocalDay) async -> (AppState, [Move], [Move]) {
+        var next = state
+        let split = [false, true].map { isHistory in
+            let messages = drops.filter { $0.isHistory == isHistory }.flatMap { IncomingMessage.all(in: $0.text, today: today) }
+            return next.take(messages, areHistory: isHistory, today: today, at: .now)
+        }
+        return (next, split[0], split[1])
     }
 
     @discardableResult
@@ -130,16 +154,10 @@ final class AppModel {
         return made
     }
 
-    func matchBanks() -> BookProblem? {
-        do throws(BookProblem) { try state.matchBanks(reason: "Matched with the bank", today: today, at: .now) } catch { return error }
+    func forgetAccount(_ id: BankAccount.ID) {
+        state.forgetAccount(id, today: today, at: .now)
         save()
         plan()
-        return nil
-    }
-
-    func forgetAccount(_ id: BankAccount.ID) {
-        state.forgetAccount(id)
-        save()
     }
 
     @discardableResult

@@ -68,6 +68,9 @@ struct HomeView: View {
             BigMoney(money: free)
                 .padding(.leading, -3)
                 .accessibilityLabel("\(model.text(free)) free to spend")
+            if model.needsBank {
+                NavigationLink(value: Route.bank) { Text("Connect your bank to see your balance").font(.strong17).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(PressStyle())
+            }
             let line = line
             Button { sheet = line.opens } label: {
                 Text(line.text).foregroundStyle(line.opens == .split ? Color.ink : Color.quiet).font(line.opens == .split ? .strong17 : .body17).contentTransition(.numericText()).frame(minHeight: 44).contentShape(.rect)
