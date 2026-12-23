@@ -52,5 +52,6 @@
 - **Money moved between your own accounts cancels out**, if one message names the other account. Only the fee stays.
 - **In birr the balance is what the banks say, and nobody types it.** This was asked for on 23 December 2026. Each message that changes something makes the free balance the banks' total without the money that is set aside. An entry typed by hand counts until the next message, so cash is not tracked for long. Other currencies have no bank messages, so there the balance is still typed.
 - **Old messages come in through a second shortcut**, which finds them with Find Message (iOS 26 and later) and writes `history.txt`. They fill in the past. The first balance is worked out backwards, so that everything since leads to the newest balance.
+- **Sync runs the old-messages shortcut again** through `shortcuts://x-callback-url`, and Shortcuts opens Aside when it is done. It looks through every bank message each time. The ones Aside has read are skipped. The shortcut is found by its name, so renaming it breaks the button.
 - **A fake message can be logged.** The text does not prove who sent it, and the setup screen says so.
 - **The wording comes from public samples** for CBE, telebirr, Awash, Dashen and Abyssinia. Other banks use the same general rules and have not been checked against real messages.

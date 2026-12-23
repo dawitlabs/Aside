@@ -51,12 +51,15 @@ struct BankView: View {
 
     private var importNote: String {
         if model.isReadingBank { return "Reading them now" }
-        guard let count = model.importedCount else { return "See what you spent before Aside" }
-        return count == 0 ? "Nothing new was found" : count == 1 ? "1 old entry added" : "\(count) old entries added"
+        if model.couldNotSync { return "The shortcut didn’t run. Open this to get it again." }
+        guard let last = model.lastSync else { return "See what you spent before Aside" }
+        guard last.messages > 0 else { return "The shortcut found no messages with ETB or ብር" }
+        return "Messages read: \(last.messages). New entries: \(last.entries)."
     }
 
     private func actions(isNew: Bool) -> some View {
         VStack(spacing: 10) {
+            if !isNew { SyncButton { Text("Sync now") }.buttonStyle(MainButton()) }
             Button(isNew ? "Set it up" : "How to set it up") { guide = .new }.buttonStyle(MainButton(isSoft: !isNew))
             PasteButton(payloadType: String.self) { @Sendable texts in Task { @MainActor in paste(texts) } }
                 .labelStyle(.titleAndIcon)
@@ -84,6 +87,21 @@ struct BankView: View {
     }
 }
 
+/// Finding messages from a shortcut needs iOS 26.
+struct SyncButton<Label: View>: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            Button { if let link = AppModel.syncLink { openURL(link) } } label: { label }
+                .disabled(model.isReadingBank)
+                .accessibilityLabel("Sync with your bank messages")
+        }
+    }
+}
+
 struct BankGuide: View {
     enum Kind: String, Identifiable { case new, old; var id: Self { self } }
 
@@ -103,7 +121,7 @@ struct BankGuide: View {
             ("Check the folder", "Open the shortcut in Shortcuts. Its last step should save to Bank messages. If it doesn’t, tap the folder there and choose On My iPhone, then Aside, then Bank messages."),
         ]
         if kind == .old {
-            return start + [("Run it once", "Tap Aside Old Messages in Shortcuts and allow what it asks for. Many messages can take a while. Then open Aside again.")]
+            return start + [("Sync", "Come back here, tap Sync now and allow what it asks for. Many messages can take a while.")]
         }
         // Since iOS 27 a shared shortcut brings its automation along. Before that, each person has to make it.
         if #available(iOS 27, *) {
@@ -136,8 +154,11 @@ struct BankGuide: View {
             .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 20)
         }
         .safeAreaInset(edge: .bottom) {
-            Button("Get the shortcut") { if let link { openURL(link) } }
-                .buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 8).background(Color.ground)
+            VStack(spacing: 10) {
+                Button("Get the shortcut") { if let link { openURL(link) } }.buttonStyle(MainButton())
+                if kind == .old { SyncButton { Text("Sync now") }.buttonStyle(MainButton(isSoft: true)) }
+            }
+            .padding(.horizontal, 24).padding(.vertical, 8).background(Color.ground)
         }
         .presentationDetents([.large])
     }

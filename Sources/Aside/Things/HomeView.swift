@@ -59,6 +59,7 @@ struct HomeView: View {
             HStack {
                 Text("Free to spend").foregroundStyle(Color.quiet)
                 Spacer()
+                if model.readsBank, !model.needsBank { SyncButton { Image(systemName: "arrow.clockwise").font(.system(size: 19)).frame(width: 44, height: 44).contentShape(.rect) } }
                 NavigationLink(value: Route.settings) {
                     Image(systemName: "gearshape").font(.system(size: 20)).frame(width: 44, height: 44).contentShape(.rect)
                 }

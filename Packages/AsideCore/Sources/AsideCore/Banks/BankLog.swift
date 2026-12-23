@@ -27,7 +27,7 @@ public struct BankLog: Codable, Equatable, Sendable {
     public internal(set) var accounts: [BankAccount] = []
     var seen: Set<String> = []
     var logged: [Logged] = []
-    /// The day the owner typed a balance. What the banks wrote before it is history.
+    /// The day the owner started. What the banks wrote before it is history.
     var startedOn: LocalDay?
 
     public var total: Money { accounts.map(\.balance).total() }
@@ -71,7 +71,7 @@ extension AppState {
                 let isOld = day < startedOn || (areHistory && day <= settledOn)
                 if message.balance == nil { log.carry(message, on: day) }
                 var change = Money.zero
-                if let move = file(message, isOld: isOld, in: &log, on: day, at: now, change: &change) { made.append(move) }
+                if let move = file(message, in: &log, on: day, at: now, change: &change) { made.append(move) }
                 if isOld {
                     history += change
                     oldest = min(oldest, day)
@@ -109,7 +109,7 @@ extension AppState {
         matchBanks(on: today, at: now)
     }
 
-    private mutating func file(_ message: BankMessage, isOld: Bool, in log: inout BankLog, on day: LocalDay, at now: Date, change: inout Money) -> Move? {
+    private mutating func file(_ message: BankMessage, in log: inout BankLog, on day: LocalDay, at now: Date, change: inout Money) -> Move? {
         if let known = alreadyLogged(message, on: day, in: log) {
             log.remember(known, from: message, on: day, isOurs: false)
             return nil
@@ -120,7 +120,7 @@ extension AppState {
         let entry = Entry(message.amount, reason: message.reason, day: day, at: now)
         let move: Move?
         if message.direction == .moneyIn {
-            move = message.isSalary && !isOld ? (try? book.receiveSalary(entry)) : (try? book.earn(entry))
+            move = message.isSalary ? (try? book.receiveSalary(entry)) : (try? book.earn(entry))
         } else {
             move = try? book.spend(entry, on: suggestedCategory(for: message))
         }

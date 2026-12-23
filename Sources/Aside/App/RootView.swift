@@ -22,6 +22,7 @@ struct RootView: View {
         .tint(Color.ink)
         .font(.body17)
         .task { await model.load() }
+        .onOpenURL { model.returned(from: $0) }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.wake() }
         .onChange(of: phase) { _, phase in
             model.lock.follow(phase)

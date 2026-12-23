@@ -33,8 +33,9 @@ final class AppModel {
     @ObservationIgnored private let inbox: BankInbox
     @ObservationIgnored private var readFiles: [URL] = []
     private(set) var isReadingBank = false
-    /// How many old entries the last import added. Nil until there was one.
-    private(set) var importedCount: Int?
+    /// How many messages the last sync brought, and how many entries they made. Nil until there was one.
+    private(set) var lastSync: (messages: Int, entries: Int)?
+    private(set) var couldNotSync = false
 
     /// `shared` is the only folder other apps can see.
     init(folder: URL, shared: URL) {
@@ -132,7 +133,29 @@ final class AppModel {
         save()
         plan()
         new.forEach(warnAboutLimit)
-        if drops.contains(where: \.isHistory) { importedCount = old.count }
+        if drops.contains(where: \.isHistory) {
+            let messages = drops.filter(\.isHistory).flatMap { IncomingMessage.all(in: $0.text, today: today) }
+            // One without a day is only a header, with nothing written under it.
+            lastSync = (messages.count { $0.day != nil }, old.count)
+            couldNotSync = false
+            feel.settle()
+        }
+    }
+
+    /// Runs the shortcut that finds the bank messages. Shortcuts then opens Aside again.
+    static let syncLink: URL? = {
+        var link = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")
+        link?.queryItems = [
+            URLQueryItem(name: "name", value: "Aside Old Messages"), URLQueryItem(name: "x-success", value: "dev.dawit.aside://synced"),
+            URLQueryItem(name: "x-cancel", value: "dev.dawit.aside://stopped"), URLQueryItem(name: "x-error", value: "dev.dawit.aside://failed"),
+        ]
+        return link?.url
+    }()
+
+    func returned(from link: URL) {
+        guard link.host() == "failed" else { return }
+        couldNotSync = true
+        path = [.bank]
     }
 
     @concurrent

@@ -258,6 +258,16 @@ import Testing
         #expect(state.book.balances.free == cash(8970) && state.book.salary?.nextDay == day(2027, 1, 25))
     }
 
+    /// Syncing brings in today's salary the same way as last year's.
+    @Test func aSyncedSalaryTakesThePlaceOfThisMonths() throws {
+        var state = try state(free: 100)
+        try state.book.setSalary(cash(9000), reason: "Salary", dayOfMonth: 25, after: today)
+        let text = "Dear Lily your Account 1*****4321 has been credited with ETB 8,870.00 from PAYROLL. Your Current Balance is ETB 8,970.00. Thank you for Banking with CBE!"
+        state.take([IncomingMessage(text: text, day: day(2027, 1, 24))], areHistory: true, today: day(2027, 1, 24), at: now)
+        _ = state.book.run(through: day(2027, 1, 31), at: now)
+        #expect(state.book.balances.free == cash(8970) && state.book.salary?.nextDay == day(2027, 2, 25))
+    }
+
     @Test func manyOldMessagesAllArrive() throws {
         var state = try state()
         let old = (0..<600).map { IncomingMessage(text: paid("\($0 % 90 + 1).00", to: "Shop \($0 % 40 + 10) Trading", balance: "\($0 + 1).00"), day: day(2024, 1, 1).adding(days: $0 / 3)) }
