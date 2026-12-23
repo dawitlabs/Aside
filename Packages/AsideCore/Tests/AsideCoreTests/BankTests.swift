@@ -319,6 +319,29 @@ import Testing
         #expect(message.amount == cash(90) && message.balance == cash(910))
     }
 
+    /// Two payments on the newest day: the later one holds the balance, whichever way the file runs.
+    @Test(arguments: [false, true]) func theNewestBalanceWinsWhicheverWayTheFileRuns(isNewestFirst: Bool) throws {
+        var state = try state()
+        let parts = [
+            "###2026-11-02\n" + paid("300.00", balance: "1,700.00"), "###2027-01-03\n" + paid("200.00", balance: "1,500.00"),
+            "###2027-01-03\n" + paid("500.00", balance: "1,000.00"),
+        ]
+        let messages = IncomingMessage.all(in: (isNewestFirst ? parts.reversed() : parts).joined(separator: "\n"), today: today)
+        #expect(state.bringIn(messages, today: today, at: now).made.count == 3)
+        #expect(state.banks.total == cash(1000) && state.book.balances.free == cash(1000))
+    }
+
+    /// Aside had only been given the older half. The rest arrives in a later sync.
+    @Test func theMissingNewerMonthsArriveInALaterSync() throws {
+        var state = try state()
+        let old = [IncomingMessage(text: paid("300.00", balance: "1,700.00"), day: day(2026, 10, 2))]
+        let new = [IncomingMessage(text: paid("200.00", balance: "1,500.00"), day: day(2026, 11, 9)), IncomingMessage(text: paid("500.00", balance: "1,000.00"), day: day(2026, 12, 20))]
+        state.bringIn(old, today: today, at: now)
+        #expect(state.bringIn(new, today: today, at: now).made.map(\.day) == [day(2026, 11, 9), day(2026, 12, 20)])
+        #expect(state.book.balances.free == cash(1000))
+        #expect(state.book.spending(from: day(2026, 11, 1), through: day(2026, 12, 31)).total == cash(700))
+    }
+
     @Test func tellsWhatWasNotLogged() throws {
         var state = try state()
         let advert = IncomingMessage(text: "Win up to ETB 100,000 in the lottery!", day: day(2026, 3, 2))

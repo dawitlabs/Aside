@@ -60,7 +60,10 @@ extension AppState {
         // One without a day is only a header, with nothing written under it.
         let days = old.compactMap(\.day)
         var result = BankImport(messages: days.count, first: days.min(), last: days.max())
-        result.made = take(old, areHistory: true, today: today, at: now, skipped: &result.skipped)
+        // The last message of a day holds its balance, so the order within a day matters too.
+        let steps = zip(days, days.dropFirst())
+        let isNewestFirst = steps.count { $0 > $1 } > steps.count { $0 < $1 }
+        result.made = take(isNewestFirst ? old.reversed() : old, areHistory: true, today: today, at: now, skipped: &result.skipped)
         return result
     }
 
