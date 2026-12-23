@@ -37,6 +37,7 @@ struct RootView: View {
                     case .month: MonthView()
                     case .settings: SettingsView()
                     case .bought: BoughtView()
+                    case .converter: ConverterView()
                     }
                 }
         }

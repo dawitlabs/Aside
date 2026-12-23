@@ -5,9 +5,10 @@ struct BigMoney: View {
     @Environment(AppModel.self) private var model
     let money: Money
     var size: CGFloat = 88
+    var currency: AsideCore.Currency?
 
     var body: some View {
-        Text(model.text(money))
+        Text(model.text(money, in: currency))
             .font(.host(size, like: .largeTitle))
             .tracking(-size * 0.05)
             .lineLimit(1)
@@ -132,7 +133,7 @@ struct AmountPad: View {
                 if key == "delete" { Image(systemName: "delete.left").font(.system(size: 22)) } else { Text(key == "." ? separator : key) }
             }
             .font(.host(28))
-            .frame(maxWidth: .infinity, minHeight: 60)
+            .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 60)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())
@@ -165,14 +166,16 @@ struct AmountSheet: View {
     let note: String
     let action: String
     var most: Money?
+    let takesAnyCurrency: Bool
     let onDone: (Money) -> Void
     @State private var pad: AmountEntry
 
-    init(title: String, note: String, action: String, start: Money, most: Money? = nil, currency: Currency, onDone: @escaping (Money) -> Void) {
+    init(title: String, note: String, action: String, start: Money, most: Money? = nil, currency: Currency, takesAnyCurrency: Bool = false, onDone: @escaping (Money) -> Void) {
         self.title = title
         self.note = note
         self.action = action
         self.most = most
+        self.takesAnyCurrency = takesAnyCurrency
         self.onDone = onDone
         _pad = State(initialValue: AmountEntry(start, currency: currency))
     }
@@ -185,15 +188,17 @@ struct AmountSheet: View {
             Text(isTooMuch ? "The most you can choose is \(model.text(most ?? .zero))." : note)
                 .foregroundStyle(isTooMuch ? Color.ink : Color.quiet).padding(.top, 6)
             Spacer(minLength: 8)
-            BigMoney(money: pad.money, size: 76)
+            BigMoney(money: pad.money, size: 76, currency: pad.currency)
+            if takesAnyCurrency { CurrencyChoice(pad: $pad).padding(.top, 10) }
             Spacer(minLength: 8)
             AmountPad(entry: $pad)
             Button(action) {
-                onDone(pad.money)
+                guard let money = model.inBook(pad) else { return model.feel.refuse() }
+                onDone(money)
                 dismiss()
             }
             .buttonStyle(MainButton())
-            .disabled(isTooMuch)
+            .disabled(isTooMuch || model.inBook(pad) == nil)
             .padding(.top, 10)
         }
         .padding(.horizontal, 24).padding(.top, 30).padding(.bottom, 8)

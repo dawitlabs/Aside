@@ -8,12 +8,16 @@ struct SettingsView: View {
     @State private var picksCurrency = false
     @State private var fixesBalance = false
     @State private var isRefused = false
+    @State private var setsSalary = false
+    @State private var pickedCurrency: AsideCore.Currency?
+    @State private var nextCurrency: AsideCore.Currency?
     @State private var problem: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Settings").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
+                Button { setsSalary = true } label: { FactRow("Salary", note: salaryNote, value: model.book.salary.map { model.text($0.amount) } ?? "Set") }
                 Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } }))
                     .tint(Color(uiColor: .systemGreen))
                     .frame(minHeight: 52)
@@ -24,8 +28,9 @@ struct SettingsView: View {
                 Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) }
                 Button { picksCurrency = true } label: { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) }
                 if let problem { Text(problem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
+                NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }
                 NavigationLink(value: Route.bought) { FactRow("Things you bought", value: "\(BoughtView.bought(in: model.book).count)") }
-                Text("Your money and photos stay on this iPhone. Aside has no account, no ads and no server. Your iPhone backup includes them.")
+                Text("Your money and photos stay on this iPhone, and in its backup. Aside has no account and no ads. It goes online only to get exchange rates, and never sends your amounts.")
                     .foregroundStyle(Color.quiet).padding(.top, 24)
             }
             .buttonStyle(PressStyle())
@@ -33,10 +38,18 @@ struct SettingsView: View {
         }
         .screenLook()
         .task(id: phase) { isRefused = await model.notificationsRefused() }
-        .sheet(isPresented: $picksCurrency) {
+        .sheet(isPresented: $picksCurrency, onDismiss: askAboutCurrency) {
             CurrencyPicker(selected: model.book.currency) { currency in
+                pickedCurrency = currency
+            }
+        }
+        .sheet(isPresented: $setsSalary) { SalarySheet().sheetLook() }
+        .confirmationDialog("Change to \(nextCurrency.map(CurrencyPicker.name) ?? "")?", isPresented: Binding(get: { nextCurrency != nil }, set: { if !$0 { nextCurrency = nil } }), titleVisibility: .visible, presenting: nextCurrency) { currency in
+            Button("Change") {
                 problem = model.change { book throws(BookProblem) in try book.use(currency) }?.message(model.format)
             }
+        } message: { currency in
+            Text("Your numbers stay the same and only the currency changes. \(model.text(model.free)) becomes \(model.text(model.free, in: currency)).")
         }
         .sheet(isPresented: $fixesBalance) {
             AmountSheet(title: "What do you really have free?", note: "Leave out money that is already set aside.", action: "Fix it", start: model.free, currency: model.book.currency) { amount in
@@ -44,6 +57,16 @@ struct SettingsView: View {
                 model.feel.settle()
             }
         }
+    }
+
+    /// Waits for the picker to close, because iOS drops a question asked while a sheet is still leaving.
+    private func askAboutCurrency() {
+        if pickedCurrency != model.book.currency { nextCurrency = pickedCurrency }
+        pickedCurrency = nil
+    }
+
+    private var salaryNote: String? {
+        model.book.salary.map { $0.nextDay.map { "Next: \($0.name(from: model.today))" } ?? "Paused" }
     }
 
     private var refused: some View {
@@ -107,16 +130,22 @@ struct BoughtView: View {
 struct CurrencyPicker: View {
     @Environment(\.dismiss) private var dismiss
     let selected: AsideCore.Currency
+    var rates: Rates?
     let onPick: (AsideCore.Currency) -> Void
     @State private var search = ""
+
+    private static let first = ["ETB", "USD", "EUR", "GBP"].compactMap(AsideCore.Currency.init(code:))
 
     static func name(_ currency: AsideCore.Currency) -> String {
         Locale.current.localizedString(forCurrencyCode: currency.code) ?? currency.code
     }
 
     private var found: [AsideCore.Currency] {
-        let all = Locale.commonISOCurrencyCodes.compactMap(AsideCore.Currency.init(code:))
-        guard !search.isEmpty else { return all.sorted { Self.name($0) < Self.name($1) } }
+        let all = Locale.commonISOCurrencyCodes.compactMap(AsideCore.Currency.init(code:)).filter { rates?.has($0) ?? true }
+        guard !search.isEmpty else {
+            let rest = all.filter { !Self.first.contains($0) }.sorted { Self.name($0) < Self.name($1) }
+            return Self.first.filter(all.contains) + rest
+        }
         return all.filter { Self.name($0).localizedStandardContains(search) || $0.code.localizedStandardContains(search) }
     }
 

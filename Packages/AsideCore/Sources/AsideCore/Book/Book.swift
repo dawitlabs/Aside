@@ -31,6 +31,7 @@ public struct Book: Codable, Equatable, Sendable {
     public private(set) var moves: [Move] = []
     public private(set) var plans: [Plan] = []
     public private(set) var schedules: [Schedule] = []
+    private var salaryID: Schedule.ID?
 
     public init(currency: Currency) { self.currency = currency }
 
@@ -81,6 +82,7 @@ public struct Book: Codable, Equatable, Sendable {
         moves[index].reason = entry.reason
         moves[index].photos = entry.photos
         moves[index].day = entry.day
+        moves[index].original = entry.original
         if let category, case .expense = moves[index].kind { moves[index].kind = .expense(category) }
     }
 
@@ -127,6 +129,7 @@ public struct Book: Codable, Equatable, Sendable {
         let purchase = record(.purchase(plan: id, fromSetAside: fromSetAside), entry)
         entry.amount = held - fromSetAside
         entry.photos = []
+        entry.original = nil
         if entry.amount > .zero { record(.putBack(plan: id), entry) }
         close(index, as: .bought(entry.day))
         return purchase
@@ -158,6 +161,21 @@ public struct Book: Codable, Equatable, Sendable {
 
     public mutating func removeSchedule(_ id: Schedule.ID) throws(BookProblem) {
         schedules.remove(at: try schedule(id))
+        if id == salaryID { salaryID = nil }
+    }
+
+    public var salary: Schedule? { schedules.first { $0.id == salaryID } }
+
+    /// Replaces the salary. It first arrives after `today`, because today's money is already in the balance.
+    public mutating func setSalary(_ amount: Money, reason: String, dayOfMonth: Int, after today: LocalDay) throws(BookProblem) {
+        // January has 31 days, so counting from it keeps a salary on the 31st from sticking to a shorter month's last day.
+        let start = LocalDay(year: today.year, month: 1, day: min(max(dayOfMonth, 1), 31))
+        var salary = Schedule(kind: .income, amount: amount, reason: reason, cadence: .monthly, start: start)
+        salary.skip(to: today.adding(days: 1))
+        let old = salaryID
+        try add(salary)
+        schedules.removeAll { $0.id == old }
+        salaryID = salary.id
     }
 
     public mutating func pause(_ id: Schedule.ID) throws(BookProblem) {
@@ -230,7 +248,7 @@ public struct Book: Codable, Equatable, Sendable {
     private mutating func record(_ kind: Move.Kind, _ entry: Entry, by schedule: Schedule.ID? = nil) -> Move {
         let move = Move(
             id: UUID(), kind: kind, amount: entry.amount, reason: entry.reason,
-            photos: entry.photos, day: entry.day, loggedAt: entry.at, schedule: schedule
+            photos: entry.photos, day: entry.day, loggedAt: entry.at, schedule: schedule, original: entry.original
         )
         moves.append(move)
         return move

@@ -23,6 +23,7 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
     public var day: LocalDay
     public let loggedAt: Date
     public let schedule: Schedule.ID?
+    public var original: Original?
 
     public var plan: Plan.ID? {
         switch kind {
@@ -49,6 +50,17 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// What was typed, when it was in another currency than the book's.
+public struct Original: Codable, Hashable, Sendable {
+    public let amount: Money
+    public let currency: Currency
+
+    public init(amount: Money, currency: Currency) {
+        self.amount = amount
+        self.currency = currency
+    }
+}
+
 /// Everything a person fills in when money moves.
 public struct Entry: Sendable {
     public var amount: Money
@@ -56,12 +68,14 @@ public struct Entry: Sendable {
     public var photos: [Photo]
     public var day: LocalDay
     public var at: Date
+    public var original: Original?
 
-    public init(_ amount: Money, reason: String, photos: [Photo] = [], day: LocalDay, at: Date) {
+    public init(_ amount: Money, reason: String, photos: [Photo] = [], day: LocalDay, at: Date, original: Original? = nil) {
         self.amount = amount
         self.reason = reason
         self.photos = photos
         self.day = day
         self.at = at
+        self.original = original
     }
 }

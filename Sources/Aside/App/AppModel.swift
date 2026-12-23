@@ -4,7 +4,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case thing(Plan.ID)
-    case month, settings, bought
+    case month, settings, bought, converter
 }
 
 @Observable
@@ -15,7 +15,7 @@ final class AppModel {
     }
 
     private(set) var launch = Launch.loading
-    private(set) var state = AppState(book: Book(currency: .current(.current)))
+    private(set) var state = AppState(book: Book(currency: .birr))
     private(set) var today = LocalDay(.now, in: .current)
     var path: [Route] = []
     var shownThing: Plan.ID?
@@ -24,14 +24,16 @@ final class AppModel {
 
     let shelf: PhotoShelf
     let feel = Feel()
+    let exchange: Exchange
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let notifier = Notifier()
     @ObservationIgnored private var pendingSave: AppState?
     @ObservationIgnored private var saving: Task<Void, Never>?
 
     init(folder: URL) {
-        store = StateStore(directory: folder, currency: .current(.current))
+        store = StateStore(directory: folder, currency: .birr)
         shelf = PhotoShelf(files: PhotoFiles(directory: folder.appending(path: "Photos", directoryHint: .isDirectory)))
+        exchange = Exchange(file: folder.appending(path: "rates.json"))
         notifier.onOpen = { [weak self] in self?.open($0) }
     }
 
@@ -40,7 +42,26 @@ final class AppModel {
     var openPlans: [Plan] { book.plans.filter(\.isOpen).reversed() }
     var format: MoneyFormat { MoneyFormat(currency: book.currency, locale: .current) }
 
-    func text(_ money: Money) -> String { format.string(money) }
+    func text(_ money: Money, in currency: AsideCore.Currency? = nil) -> String {
+        currency.map { MoneyFormat(currency: $0, locale: .current).string(money) } ?? format.string(money)
+    }
+
+    /// What was typed, in the book's own currency. Nil while there is no rate for it.
+    func inBook(_ pad: AmountEntry) -> Money? {
+        exchange.rates?.convert(pad.money, from: pad.currency, to: book.currency) ?? (pad.currency == book.currency ? pad.money : nil)
+    }
+
+    func remember(_ currency: AsideCore.Currency) {
+        guard currency != book.currency, currency != state.otherCurrency else { return }
+        state.otherCurrency = currency
+        save()
+    }
+
+    /// Only someone who uses other currencies needs fresh rates without asking.
+    private func refreshRates() async {
+        await exchange.open()
+        if state.otherCurrency != nil { await exchange.refresh() }
+    }
 
     func load() async {
         do {
@@ -54,6 +75,7 @@ final class AppModel {
             launch = .ready
             shownThing = openPlans.first?.id
             wake()
+            await refreshRates()
             await shelf.sweep(keeping: book.photos)
         } catch StateStoreProblem.madeByNewerVersion {
             launch = .blocked("Your money was saved by a newer version of Aside. Update the app to open it.")

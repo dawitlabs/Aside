@@ -3,13 +3,13 @@ import SwiftUI
 
 struct StartView: View {
     @Environment(AppModel.self) private var model
-    @State private var pad = AmountEntry(currency: .current(.current))
+    @State private var pad = AmountEntry(currency: .birr)
     @State private var picksCurrency = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("How much money do you have right now?").font(.title28).padding(.top, 36)
-            Text("Aside keeps track of it from here. Nothing leaves this iPhone.")
+            Text("Aside keeps track of it from here. Your money stays on this iPhone.")
                 .foregroundStyle(Color.quiet).padding(.top, 10)
             Spacer(minLength: 12)
             BigMoney(money: pad.money, size: 88)

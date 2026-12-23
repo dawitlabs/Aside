@@ -9,11 +9,8 @@ public struct Currency: Hashable, Sendable {
         self.code = upper
     }
 
+    public static let birr = Currency(known: "ETB")
     public static let dollar = Currency(known: "USD")
-
-    public static func current(_ locale: Locale) -> Currency {
-        locale.currency.flatMap { Currency(code: $0.identifier) } ?? .dollar
-    }
 
     public var fractionDigits: Int {
         if Self.withoutMinorUnit.contains(code) { return 0 }
@@ -57,12 +54,14 @@ public struct MoneyFormat: Equatable, Sendable {
         self.locale = locale
     }
 
+    /// Most regions have no short sign for birr and would print the code ETB, so it is written Br.
     public func string(_ money: Money, cents: Cents = .whenNeeded) -> String {
         let perMajor = currency.minorPerMajor
         let isWhole = money.minor.isMultiple(of: perMajor)
         let digits = cents == .whenNeeded && isWhole ? 0 : currency.fractionDigits
         let value = Decimal(money.minor) / Decimal(perMajor)
         let style = Decimal.FormatStyle.Currency(code: currency.code, locale: locale)
-        return value.formatted(style.presentation(.narrow).precision(.fractionLength(digits)))
+        let text = value.formatted(style.presentation(.narrow).precision(.fractionLength(digits)))
+        return currency == .birr ? text.replacingOccurrences(of: "ETB", with: "Br") : text
     }
 }

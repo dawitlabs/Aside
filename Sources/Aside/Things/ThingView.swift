@@ -158,7 +158,7 @@ struct ThingView: View {
                 model.hold(held - $0, for: plan)
             }
         case .buy:
-            AmountSheet(title: "What did it cost?", note: buyNote(plan, held: held), action: "I bought it", start: plan.price, currency: currency) { buy(plan, for: $0) }
+            AmountSheet(title: "What did it cost?", note: buyNote(plan, held: held), action: "I bought it", start: plan.price, currency: currency, takesAnyCurrency: true) { buy(plan, for: $0) }
         case .topUp:
             ScheduleSheet(plan: plan).sheetLook()
         }

@@ -21,6 +21,17 @@ public struct LocalDay: Codable, Hashable, Comparable, Sendable {
     /// Keeps to the last day of a shorter month: 31 January plus one month is 28 or 29 February.
     public func adding(months: Int) -> LocalDay { moved(.month, by: months) }
 
+    /// The next time this day of the month comes round, today included. Shorter months use their last day.
+    public func next(dayOfMonth: Int) -> LocalDay {
+        let first = LocalDay(year: year, month: month, day: 1)
+        let match = { (month: LocalDay) in
+            let last = month.adding(months: 1).adding(days: -1)
+            return LocalDay(year: month.year, month: month.month, day: min(max(dayOfMonth, 1), last.day))
+        }
+        let here = match(first)
+        return here >= self ? here : match(first.adding(months: 1))
+    }
+
     public func days(until other: LocalDay) -> Int {
         Self.gregorian(.gmt).dateComponents([.day], from: noon(.gmt), to: other.noon(.gmt)).day ?? 0
     }

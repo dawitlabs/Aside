@@ -147,9 +147,10 @@ struct MoveRow: View {
     }
 
     private var note: String {
-        let day = move.day.name(from: model.today)
-        if case .expense(let category) = move.kind { return "\(category.name), \(day)" }
-        return day
+        var parts = [move.day.name(from: model.today)]
+        if case .expense(let category) = move.kind { parts.insert(category.name, at: 0) }
+        if let original = move.original { parts.append(model.text(original.amount, in: original.currency)) }
+        return parts.joined(separator: ", ")
     }
 
     private var amount: String {

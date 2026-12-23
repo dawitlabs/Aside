@@ -192,7 +192,7 @@ struct PlanView: View {
         case .name:
             TextSheet(title: "What do you want?", prompt: "Running shoes", text: name) { name = $0; done(.name) }
         case .price:
-            AmountSheet(title: "What does it cost?", note: "A good guess is fine.", action: "Done", start: price, currency: model.book.currency) {
+            AmountSheet(title: "What does it cost?", note: "A good guess is fine.", action: "Done", start: price, currency: model.book.currency, takesAnyCurrency: true) {
                 price = $0
                 setAside = min(setAside, $0)
                 done(.price)

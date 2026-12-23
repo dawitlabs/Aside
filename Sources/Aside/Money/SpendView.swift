@@ -7,7 +7,7 @@ struct SpendView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     private let editing: Move?
-    @State private var pad = AmountEntry(currency: .dollar)
+    @State private var pad = AmountEntry(currency: .birr)
     @State private var isIncome = false
     @State private var reason = ""
     @State private var category = AsideCore.Category.eatingOut
@@ -33,7 +33,8 @@ struct SpendView: View {
         VStack(alignment: .leading, spacing: 0) {
             direction
             Spacer(minLength: 6)
-            BigMoney(money: pad.money, size: 88)
+            BigMoney(money: pad.money, size: 76, currency: pad.currency)
+            CurrencyChoice(pad: $pad).padding(.top, 6)
             why
             Text(problem ?? " ").font(.host(15, .medium, like: .subheadline)).padding(.top, 6).accessibilityHidden(problem == nil)
             Spacer(minLength: 6)
@@ -138,7 +139,13 @@ struct SpendView: View {
 
     private func save() {
         let chosen = LocalDay(day, in: .current)
-        let entry = model.entry(pad.money, reason: reason, photos: photos, on: chosen)
+        guard let amount = model.inBook(pad) else { return fail("There is no exchange rate for this yet.") }
+        var entry = model.entry(amount, reason: reason, photos: photos, on: chosen)
+        if pad.currency != model.book.currency {
+            entry.original = Original(amount: pad.money, currency: pad.currency)
+        } else if amount == editing?.amount {
+            entry.original = editing?.original
+        }
         let trouble = model.change { book throws(BookProblem) in
             if let editing {
                 try book.change(editing.id, to: entry, category: category)

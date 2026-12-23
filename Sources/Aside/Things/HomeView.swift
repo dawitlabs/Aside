@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var pull: CGFloat = 0
     @State private var isPlanning = false
     @State private var isSpending = false
+    @State private var setsSalary = false
 
     private var plans: [Plan] { model.openPlans }
     private var index: Int { plans.firstIndex { $0.id == model.shownThing } ?? 0 }
@@ -32,6 +33,7 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $isPlanning) { PlanView().sheetLook() }
         .sheet(isPresented: $isSpending) { SpendView().sheetLook() }
+        .sheet(isPresented: $setsSalary) { SalarySheet().sheetLook() }
     }
 
     private var header: some View {
@@ -48,17 +50,34 @@ struct HomeView: View {
             BigMoney(money: free)
                 .padding(.leading, -3)
                 .accessibilityLabel("\(model.text(free)) free to spend")
-            HStack(spacing: 8) {
-                Button { isSpending = true } label: { Chip(text: "I spent", isOn: false) }
-                NavigationLink(value: Route.month) {
-                    Chip(text: model.today.noon.formatted(.dateTime.month(.wide)), isOn: false)
-                }
+            Button { setsSalary = true } label: {
+                Text(salaryText).foregroundStyle(Color.quiet).frame(minHeight: 44).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
-            .padding(.top, 10)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    Button { isSpending = true } label: { Chip(text: "I spent", isOn: false) }
+                    NavigationLink(value: Route.month) {
+                        Chip(text: model.today.noon.formatted(.dateTime.month(.wide)), isOn: false)
+                    }
+                    NavigationLink(value: Route.converter) { Chip(text: "Convert", isOn: false) }
+                }
+                .buttonStyle(PressStyle())
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .padding(.top, 4)
         }
         .padding(.horizontal, 24)
         .padding(.top, 4)
+    }
+
+    private var salaryText: String {
+        guard let salary = model.book.salary else { return "Set your salary date" }
+        guard let next = salary.nextDay else { return "Salary is paused" }
+        let days = model.today.days(until: next)
+        return days == 1 ? "Salary comes tomorrow" : "Salary in \(days) days"
     }
 
     private var pages: some View {

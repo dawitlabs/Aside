@@ -11,7 +11,10 @@ A native iPhone app for spending on purpose. You see what is free to spend, plan
 - **Plan**: something you want, with a price, a reason, photos and a day if there is one.
 - **Schedule**: income, a bill or a top-up that repeats.
 
-Everything stays on the phone. There is no account and no server.
+- **Salary**: a monthly amount on a day you choose.
+- **Currency**: birr to start with, and any other. An expense or price can be typed in another currency and is converted at the day's rate.
+
+Your money and photos stay on the phone. There is no account. The app goes online only to download exchange rates, and never sends an amount.
 
 ## Code
 

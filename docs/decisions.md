@@ -20,3 +20,11 @@
 - **Photos lose their background on the phone** with Apple's Vision framework. A photo with no clear object is shown whole. Saved copies leave out the place and time stored in the original.
 - **Notification permission is asked for the first time money moves**, when the reason is obvious.
 - **Host Grotesk is bundled** under the SIL Open Font License, cut into three weights and renamed.
+
+## Currencies and salary
+
+- **Birr is the default for everyone**, whatever region the iPhone is set to. It is written `Br`, because most regions would print `ETB`.
+- **The book has one currency.** Something typed in another currency is converted once, and the original amount is kept on the entry. Later rate changes never move an old balance.
+- **Changing the book's currency keeps the numbers** and asks first. It does not convert them.
+- **Rates come from open.er-api.com**: free, no key, 166 currencies including birr, updated daily. Its terms require the credit link next to converted amounts. They are saved on the phone, so converting also works offline.
+- **A salary is counted from January**, so one on the 31st returns to the 31st after a short month. It never pays out on the day it is set, because that money may already be in the balance.
