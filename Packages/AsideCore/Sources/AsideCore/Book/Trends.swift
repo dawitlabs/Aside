@@ -12,19 +12,60 @@ public struct Trends: Equatable, Sendable {
         public let spent: Money
     }
 
+    public let first: LocalDay
+    public let balance: [Point]
+    public let months: [Month]
+}
+
+/// One month of spending, and who got the money.
+public struct SpendingMonth: Identifiable, Equatable, Sendable {
     public struct Place: Equatable, Sendable {
         public let name: String
         public let amount: Money
         public let count: Int
+        public let category: Category
     }
 
     public let first: LocalDay
-    public let balance: [Point]
-    public let months: [Month]
     public let spending: Spending
-    /// Average for each day of the week, Monday first.
-    public let weekdays: [Money]
     public let places: [Place]
+
+    public var id: LocalDay { first }
+}
+
+extension Book {
+    /// Every month since the first thing that was bought, oldest first. Empty months are in it too.
+    public func spendingMonths(through today: LocalDay) -> [SpendingMonth] {
+        let spent = moves.filter { move in
+            switch move.kind {
+            case .expense, .purchase: move.day <= today
+            case .income, .setAside, .putBack, .correction, .loanOut, .loanIn, .borrowed, .repaid: false
+            }
+        }
+        guard let oldest = spent.map(\.day).min() else { return [] }
+        let byMonth = Dictionary(grouping: spent) { LocalDay(year: $0.day.year, month: $0.day.month, day: 1) }
+        var months: [SpendingMonth] = [], month = LocalDay(year: oldest.year, month: oldest.month, day: 1)
+        while month <= today {
+            let moves = byMonth[month] ?? []
+            months.append(SpendingMonth(first: month, spending: Spending(of: moves), places: places(moves)))
+            month = month.adding(months: 1)
+        }
+        return months
+    }
+
+    private func places(_ moves: [Move]) -> [SpendingMonth.Place] {
+        var found: [String: (name: String, amount: Money, count: Int, category: Category)] = [:]
+        for move in moves {
+            guard case .expense(let category) = move.kind else { continue }
+            var place = found[move.reason.lowercased()] ?? (move.reason, .zero, 0, category)
+            place.amount += move.amount
+            place.count += 1
+            place.category = category
+            found[move.reason.lowercased()] = place
+        }
+        return found.values.sorted { ($0.amount, $1.name) > ($1.amount, $0.name) }.prefix(5)
+            .map { SpendingMonth.Place(name: $0.name, amount: $0.amount, count: $0.count, category: $0.category) }
+    }
 }
 
 extension Book {
@@ -45,10 +86,7 @@ extension Book {
             month = month.adding(months: 1)
         }
 
-        return Trends(
-            first: first, balance: balance(from: first, through: today), months: months, spending: spending,
-            weekdays: weekdays(spending, from: first, through: today), places: places(past)
-        )
+        return Trends(first: first, balance: balance(from: first, through: today), months: months)
     }
 
     private func balance(from first: LocalDay, through today: LocalDay) -> [Trends.Point] {
@@ -67,30 +105,5 @@ extension Book {
             points.append(Trends.Point(day: day, total: total))
         }
         return points
-    }
-
-    private func weekdays(_ spending: Spending, from first: LocalDay, through today: LocalDay) -> [Money] {
-        let monday = LocalDay(year: 2024, month: 1, day: 1)
-        func place(_ day: LocalDay) -> Int { ((monday.days(until: day) % 7) + 7) % 7 }
-        var totals = [Money](repeating: .zero, count: 7)
-        for (day, amount) in spending.byDay { totals[place(day)] += amount }
-        let length = first.days(until: today) + 1, start = place(first)
-        return totals.enumerated().map { index, total in
-            let offset = (index - start + 7) % 7
-            let count = offset < length ? (length - offset - 1) / 7 + 1 : 0
-            return count == 0 ? .zero : Money(minor: total.minor / count)
-        }
-    }
-
-    private func places(_ moves: [Move]) -> [Trends.Place] {
-        var found: [String: (name: String, amount: Money, count: Int)] = [:]
-        for move in moves {
-            guard case .expense = move.kind else { continue }
-            var place = found[move.reason.lowercased()] ?? (move.reason, .zero, 0)
-            place.amount += move.amount
-            place.count += 1
-            found[move.reason.lowercased()] = place
-        }
-        return found.values.sorted { ($0.amount, $1.name) > ($1.amount, $0.name) }.prefix(5).map { Trends.Place(name: $0.name, amount: $0.amount, count: $0.count) }
     }
 }

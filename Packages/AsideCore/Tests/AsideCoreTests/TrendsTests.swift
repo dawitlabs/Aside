@@ -19,12 +19,23 @@ import Testing
         #expect(all.balance.last?.day == today && all.balance.count == 67)
         #expect(all.months.map(\.first.month) == [10, 11, 12, 1])
         #expect(all.months.map(\.earned) == [cash(1000), .zero, .zero, .zero] && all.months.map(\.spent) == [.zero, cash(100), .zero, cash(100)])
-        #expect(all.places == [Trends.Place(name: "Corner Shop", amount: cash(140), count: 2), Trends.Place(name: "Cinema", amount: cash(60), count: 1)])
 
         let recent = try #require(book.trends(months: 2, through: today))
-        #expect(recent.first == day(2026, 12, 1) && recent.balance.first?.total == cash(900) && recent.spending.total == cash(100))
-        // Five Mondays and five Fridays fell between 1 December and 4 January.
-        #expect(recent.weekdays[0] == cash(12) && recent.weekdays[4] == cash(8) && recent.weekdays[5] == .zero)
+        #expect(recent.first == day(2026, 12, 1) && recent.balance.first?.total == cash(900))
+    }
+
+    @Test func splitsSpendingByMonth() throws {
+        var book = Book(currency: .dollar)
+        #expect(book.spendingMonths(through: today).isEmpty)
+        try book.earn(entry(1000, "Salary", on: day(2026, 9, 30)))
+        try book.spend(entry(100, "Corner Shop", on: day(2026, 11, 2)), on: .groceries)
+        try book.spend(entry(40, "corner shop", on: day(2026, 11, 30)), on: .gifts)
+        try book.spend(entry(60, "Cinema", on: day(2027, 1, 4)), on: .fun)
+        let months = book.spendingMonths(through: today)
+        #expect(months.map(\.first) == [day(2026, 11, 1), day(2026, 12, 1), day(2027, 1, 1)])
+        #expect(months.map(\.spending.total) == [cash(140), .zero, cash(60)])
+        #expect(months[0].spending == book.spending(from: day(2026, 11, 1), through: day(2026, 11, 30)))
+        #expect(months[0].places == [SpendingMonth.Place(name: "Corner Shop", amount: cash(140), count: 2, category: .gifts)] && months[1].places.isEmpty)
     }
 
     @Test func comparesTheMonthWithTheOneBefore() throws {

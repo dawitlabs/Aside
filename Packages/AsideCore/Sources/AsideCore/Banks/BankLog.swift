@@ -1,8 +1,8 @@
 import Foundation
 
 public struct BankAccount: Identifiable, Codable, Equatable, Sendable {
-    let bank: String
-    var digits: String?
+    public let bank: String
+    public internal(set) var digits: String?
     public internal(set) var balance: Money
     public internal(set) var day: LocalDay
 
@@ -133,9 +133,9 @@ extension AppState {
         _ = try? book.correctFree(to: Entry(banks.total - book.balances.setAside, reason: "Matched with the bank", day: today, at: now))
     }
 
-    /// The newest entries that came from messages.
-    public var bankMoves: [Move] {
-        let ids = Set(banks.logged.map(\.move))
+    /// The newest entries that came from messages, of one account or of all.
+    public func bankMoves(of account: BankAccount.ID? = nil) -> [Move] {
+        let ids = Set(banks.logged.filter { account == nil || $0.account == account }.map(\.move))
         return book.moves.reversed().filter { ids.contains($0.id) }.sorted { $0.day > $1.day }
     }
 

@@ -185,12 +185,14 @@ struct MoveRow: View {
     var body: some View {
         HStack(spacing: 14) {
             if hasSymbol {
-                Image(systemName: move.symbol).font(.system(size: 18)).frame(width: 44, height: 44).background(Color.soft, in: .rect(cornerRadius: 15)).accessibilityHidden(true)
+                IconTile(symbol: move.symbol, fill: fill)
             }
             FactRow(title, note: note, value: amount)
         }
         .padding(.vertical, hasSymbol ? 5 : 0)
     }
+
+    private var fill: Color { if case .expense(let category) = move.kind { category.tone.ground } else { .soft } }
 
     private var plan: String { showsPlan ? move.plan.flatMap(model.book.plan).map { " \($0.name)" } ?? "" : "" }
 

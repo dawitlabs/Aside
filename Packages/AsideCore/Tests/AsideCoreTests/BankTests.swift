@@ -227,7 +227,7 @@ import Testing
         let old = [Self.sent, Self.arrived].map { IncomingMessage(text: $0, day: day(2026, 6, 1)) }
         state.take(old, areHistory: true, today: today, at: now)
         #expect(state.book.balances.free == cash(9995))
-        #expect(state.bankMoves.isEmpty && state.book.moves.last?.reason == "Transfer fee")
+        #expect(state.bankMoves().isEmpty && state.book.moves.last?.reason == "Transfer fee")
     }
 
     @Test func anOldBalanceDoesNotReplaceANewerOneFromTheSameDay() throws {
@@ -241,14 +241,14 @@ import Testing
         var state = try state()
         try state.book.correctFree(to: entry(700, "Counted again", on: today))
         state.take([IncomingMessage(text: paid("50.00", balance: "700.00"), day: today)], areHistory: true, today: today, at: now)
-        #expect(state.book.balances.free == cash(700) && state.bankMoves.count == 1)
+        #expect(state.book.balances.free == cash(700) && state.bankMoves().count == 1)
     }
 
     @Test func aDateThatDoesNotFitTheArrivalIsNotUsed() throws {
         var state = try state()
         let text = paid("50.00", balance: "700.00") + " on 12/11/2026"
         state.take([IncomingMessage(text: text, day: day(2026, 12, 11))], areHistory: true, today: today, at: now)
-        #expect(state.bankMoves.map(\.day) == [day(2026, 12, 11)])
+        #expect(state.bankMoves().map(\.day) == [day(2026, 12, 11)])
     }
 
     @Test func oldSalariesLeaveTheNextOneAlone() throws {
@@ -368,6 +368,14 @@ import Testing
         #expect(state.bringIn(known + [dropped], today: today, at: now).made.map(\.reason) == ["Green Fuel Station"])
         #expect(state.bringIn(known + [dropped], today: today, at: now).made.isEmpty)
         #expect(state.book.balances.free == state.banks.total)
+    }
+
+    @Test func showsTheEntriesOfOneAccount() throws {
+        var state = try state()
+        state.take([paid("300.00", balance: "1,700.00"), paid("200.00", to: "Shop Two", balance: "500.00", bank: "Awash Bank")].map { IncomingMessage(text: $0) }, today: today, at: now)
+        #expect(state.banks.accounts.count == 2 && state.bankMoves().count == 2)
+        #expect(state.banks.accounts.map { state.bankMoves(of: $0.id).map(\.amount) } == [[cash(300)], [cash(200)]])
+        #expect(state.bankMoves(of: "Nobody").isEmpty)
     }
 
     @Test func survivesSaving() throws {

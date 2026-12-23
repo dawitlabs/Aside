@@ -21,27 +21,23 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("More").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
-                NavigationLink(value: Route.month) { FactRow(model.today.noon.formatted(.dateTime.month(.wide)), note: "Everything that moved, limits and repeats", value: "Open") }
-                NavigationLink(value: Route.loans) { FactRow("Loans", note: "What you lent and borrowed", value: "Open") }
-                NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }
-                NavigationLink(value: Route.bought) { FactRow("Things you bought", value: "\(BoughtView.bought(in: model.book).count)") }
+                MoreTiles { setsSalary = true }.padding(.horizontal, -6)
                 Text("Settings").font(.heading).padding(.top, 26).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-                Button { setsSalary = true } label: { FactRow("Salary", note: salaryNote, value: model.book.salary.map { model.text($0.amount) } ?? "Set") }
-                Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } }))
-                    .tint(Color(uiColor: .systemGreen))
-                    .frame(minHeight: 52)
+                line("bell") {
+                    Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } })).tint(Color(uiColor: .systemGreen))
+                }
                 if model.state.notices.isOn {
-                    DatePicker("Time of day", selection: time, displayedComponents: .hourAndMinute).frame(minHeight: 52)
+                    line("clock") { DatePicker("Time of day", selection: time, displayedComponents: .hourAndMinute) }
                     if isRefused { refused }
                 }
-                Toggle("Lock with Face ID", isOn: Binding(get: { model.state.asksForFace ?? false }, set: { on in Task { if await !model.lockWithFace(on) { model.feel.refuse() } } }))
-                    .tint(Color(uiColor: .systemGreen))
-                    .frame(minHeight: 52)
-                if !model.readsBank { Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) } }
-                Button { picksCurrency = true } label: { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) }
+                line("faceid") {
+                    Toggle("Lock with Face ID", isOn: Binding(get: { model.state.asksForFace ?? false }, set: { on in Task { if await !model.lockWithFace(on) { model.feel.refuse() } } })).tint(Color(uiColor: .systemGreen))
+                }
+                if !model.readsBank { Button { fixesBalance = true } label: { line("equal") { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) } } }
+                Button { picksCurrency = true } label: { line("banknote") { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) } }
                 if let problem { Text(problem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
-                Button(action: pack) { FactRow("Save a backup", note: "One file with your money and photos. Anyone who has it can read it.", value: isPacking ? "One moment" : "Save") }.disabled(isPacking)
-                Button { opensBackup = true } label: { FactRow("Open a backup", value: "Choose") }
+                Button(action: pack) { line("archivebox") { FactRow("Save a backup", note: "One file with your money and photos. Anyone who has it can read it.", value: isPacking ? "One moment" : "Save") } }.disabled(isPacking)
+                Button { opensBackup = true } label: { line("tray.and.arrow.up") { FactRow("Open a backup", value: "Choose") } }
                 if let backupProblem { Text(backupProblem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
                 Text("Your money and photos stay on this iPhone, and in its backup. Aside has no account and no ads. It goes online only to get exchange rates, and never sends your amounts.")
                     .foregroundStyle(Color.quiet).padding(.top, 24)
@@ -49,6 +45,7 @@ struct SettingsView: View {
             .buttonStyle(PressStyle())
             .padding(.horizontal, 24).padding(.bottom, 32)
         }
+        .scrollIndicators(.hidden)
         .screenLook()
         .task(id: phase) { isRefused = await model.notificationsRefused() }
         .opensBackup(isPresented: $opensBackup)
@@ -82,8 +79,13 @@ struct SettingsView: View {
         pickedCurrency = nil
     }
 
-    private var salaryNote: String? {
-        model.book.salary.map { $0.nextDay.map { "Next: \($0.name(from: model.today))" } ?? "Paused" }
+    private func line(_ symbol: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            IconTile(symbol: symbol)
+            content().frame(maxWidth: .infinity, minHeight: 52)
+        }
+        .padding(.vertical, 4)
+        .contentShape(.rect)
     }
 
     private func pack() {
