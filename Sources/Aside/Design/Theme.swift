@@ -8,7 +8,9 @@ extension Color {
     static let soft = Color(light: 0xDCDCDE, dark: 0x2B2D30)
 
     private init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: dark) : UIColor(rgb: light) })
+        let day = UIColor(rgb: light), night = UIColor(rgb: dark)
+        // iOS asks for the colour from its drawing thread too. Without @Sendable the closure belongs to the main actor and stops the app.
+        self.init(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? night : day })
     }
 }
 
