@@ -18,9 +18,9 @@ nonisolated enum PhotoLifter {
     private static let smallestShare = 0.03
 
     @concurrent
-    static func lift(_ data: Data) async throws -> LiftedPhoto {
+    static func lift(_ data: Data, findsObject: Bool = true) async throws -> LiftedPhoto {
         guard let photo = read(data), let jpeg = encode(photo, as: .jpeg) else { throw Problem.unreadable }
-        guard let (cutout, frame) = try? object(in: photo), let png = encode(cutout, as: .png) else {
+        guard findsObject, let (cutout, frame) = try? object(in: photo), let png = encode(cutout, as: .png) else {
             return LiftedPhoto(jpeg: jpeg, cutout: nil, objectFrame: nil)
         }
         return LiftedPhoto(jpeg: jpeg, cutout: png, objectFrame: frame)

@@ -23,7 +23,10 @@ struct RootView: View {
         .font(.body17)
         .task { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.wake() }
-        .onChange(of: phase) { _, phase in if phase == .active { model.wake() } }
+        .onChange(of: phase) { _, phase in
+            model.lock.follow(phase)
+            if phase == .active { model.wake() }
+        }
         .alert("Check your money", isPresented: $model.recoveryMessage.isPresent) {} message: { Text(model.recoveryMessage ?? "") }
     }
 
@@ -38,6 +41,7 @@ struct RootView: View {
                     case .settings: SettingsView()
                     case .bought: BoughtView()
                     case .converter: ConverterView()
+                    case .loans: LoansView()
                     }
                 }
         }

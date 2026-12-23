@@ -28,3 +28,16 @@
 - **Changing the book's currency keeps the numbers** and asks first. It does not convert them.
 - **Rates come from open.er-api.com**: free, no key, 166 currencies including birr, updated daily. Its terms require the credit link next to converted amounts. They are saved on the phone, so converting also works offline.
 - **A salary is counted from January**, so one on the 31st returns to the 31st after a short month. It never pays out on the day it is set, because that money may already be in the balance.
+
+## Daily amount, loans, limits and backups
+
+- **The daily amount only counts money that is already there.** Income expected before payday is left out, so the number is safe to spend.
+- **Spending today comes off today's share.** It does not lower every other day until tomorrow.
+- **The payday split uses at most half** of what is left after bills. Plans with the nearest day come first. Nothing moves until it is approved.
+- **Loans are not spending.** They change the balance, but stay out of the month's total and the limits.
+- **A limit warns twice at most**: at four fifths, and when it is passed. It never blocks an entry.
+- **"Still want it?" is asked after a week, then every 30 days**, and not when the buying day is tomorrow or closer.
+- **Receipts are read on the phone** with Apple's Vision framework. If there is no line with a total, the app says so and does not guess.
+- **The lock covers the app in its own window**, because sheets sit above the main screen. It accepts the passcode too. A phone without a passcode stays open, or its owner would be locked out for good. Notifications still show amounts.
+- **A backup is one file that is not encrypted**, and the app says so. Photo names inside it are checked before anything is written.
+- **Saves are version 2.** An older app refuses them instead of dropping loans and limits.

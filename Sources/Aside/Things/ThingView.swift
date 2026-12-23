@@ -28,6 +28,7 @@ struct ThingView: View {
             VStack(alignment: .leading, spacing: 0) {
                 object(plan, held: held)
                 Text(plan.reason).font(.sentence).tracking(-0.5).padding(.top, 20)
+                if plan.isInDoubt(on: model.today) { doubt(plan) }
                 facts(plan, held: held).padding(.top, 14)
                 photos(plan)
                 history
@@ -68,6 +69,22 @@ struct ThingView: View {
         .contentShape(.rect)
         .highPriorityGesture(drag(plan), including: plan.isOpen ? .all : .subviews)
         .accessibilityHidden(true)
+    }
+
+    private func doubt(_ plan: Plan) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("That was your reason. Do you still want it?").foregroundStyle(Color.quiet)
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.snappy) { _ = model.change { book throws(BookProblem) in try book.keep(id, on: model.today) } }
+                    model.feel.settle()
+                } label: { Chip(text: "Yes, I do", isOn: true) }
+                Button { asksToLetGo = true } label: { Chip(text: "Not anymore", isOn: false) }
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.top, 14)
+        .transition(.opacity)
     }
 
     private func facts(_ plan: Plan, held: Money) -> some View {

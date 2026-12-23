@@ -11,7 +11,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>
@@ -20,6 +20,10 @@
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Aside uses the camera to read the total from a receipt. The photo stays on your iPhone.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Aside uses Face ID so that only you can see your money.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

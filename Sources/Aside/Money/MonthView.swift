@@ -5,6 +5,8 @@ struct MonthView: View {
     @Environment(AppModel.self) private var model
     @State private var monthsBack = 0
     @State private var editing: Move?
+    @State private var limiting: AsideCore.Category?
+    @State private var recap: Recap?
 
     private var first: LocalDay { LocalDay(year: model.today.year, month: model.today.month, day: 1).adding(months: -monthsBack) }
     private var last: LocalDay { first.adding(months: 1).adding(days: -1) }
@@ -17,11 +19,12 @@ struct MonthView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 BigMoney(money: spending.total, size: 64)
                 Text(comparison(spending.total)).foregroundStyle(Color.quiet).padding(.top, 4)
-                bars(spending).padding(.vertical, 26)
-                if !spending.shares.isEmpty {
-                    heading("Where it went")
-                    ForEach(spending.shares, id: \.group) { FactRow($0.group.name, value: model.text($0.amount)) }
+                if spending.total > .zero, let recap = model.book.recap(ofMonthWith: first) {
+                    Button { self.recap = recap } label: { Chip(text: monthsBack == 0 ? "Play the month so far" : "Play the month", isOn: false) }
+                        .buttonStyle(PressStyle()).padding(.top, 14)
                 }
+                bars(spending).padding(.vertical, 26)
+                categories(spending)
                 if monthsBack == 0 { repeats }
                 heading("Everything that moved")
                 if moves.isEmpty { Text("Nothing moved this month.").foregroundStyle(Color.quiet).frame(minHeight: 52) }
@@ -39,6 +42,48 @@ struct MonthView: View {
             }
         }
         .sheet(item: $editing) { SpendView(editing: $0).sheetLook() }
+        .sheet(item: $limiting) { category in
+            AmountSheet(title: "Limit for \(category.name)", note: "For each month. Aside warns you before you reach it. Delete the amount to have no limit.", action: "Save", start: model.book.limits[category] ?? .zero, currency: model.book.currency) { limit in
+                model.change { book throws(BookProblem) in book.setLimit(limit, for: category) }
+                model.feel.settle()
+            }
+        }
+        .fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } })) { if let recap { RecapView(recap: recap) } }
+    }
+
+    @ViewBuilder
+    private func categories(_ spending: Spending) -> some View {
+        let used = spending.shares.compactMap { share in if case .category(let category) = share.group { category } else { nil } }
+        let unused = AsideCore.Category.allCases.filter { model.book.limits[$0] != nil && !used.contains($0) }
+        let unlimited = AsideCore.Category.allCases.filter { model.book.limits[$0] == nil }
+        heading("Where it went")
+        ForEach(spending.shares, id: \.group) { share in
+            if case .category(let category) = share.group {
+                categoryRow(category, share.amount)
+            } else {
+                FactRow(share.group.name, value: model.text(share.amount))
+            }
+        }
+        ForEach(unused, id: \.self) { categoryRow($0, .zero) }
+        if !unlimited.isEmpty {
+            Menu {
+                ForEach(unlimited, id: \.self) { category in Button(category.name) { limiting = category } }
+            } label: {
+                Text("Set a monthly limit").font(.strong17).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+            }
+        }
+    }
+
+    private func categoryRow(_ category: AsideCore.Category, _ amount: Money) -> some View {
+        Button { limiting = category } label: {
+            FactRow(category.name, note: model.book.limitStatus(category, in: first).map(limitNote), value: model.text(amount))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityHint("Set a monthly limit")
+    }
+
+    private func limitNote(_ status: LimitStatus) -> String {
+        status.isOver ? "\(model.text(-status.left)) over your limit" : "\(model.text(status.left)) left of \(model.text(status.limit))"
     }
 
     private var title: String {
@@ -122,7 +167,7 @@ struct MonthView: View {
         switch move.kind {
         case .income, .expense:
             Button { editing = move } label: { MoveRow(move: move, showsPlan: true) }.buttonStyle(PressStyle()).accessibilityHint("Edit")
-        case .setAside, .putBack, .purchase, .correction: MoveRow(move: move, showsPlan: true)
+        case .setAside, .putBack, .purchase, .correction, .loanOut, .loanIn: MoveRow(move: move, showsPlan: true)
         }
     }
 }
@@ -136,6 +181,8 @@ struct MoveRow: View {
 
     private var plan: String { showsPlan ? move.plan.flatMap(model.book.plan).map { " \($0.name)" } ?? "" : "" }
 
+    private var loan: Loan? { move.loan.flatMap(model.book.loan) }
+
     private var title: String {
         switch move.kind {
         case .income, .expense: move.reason
@@ -143,6 +190,8 @@ struct MoveRow: View {
         case .putBack: showsPlan ? "Back from\(plan)" : "Put back"
         case .purchase: "Bought\(plan)"
         case .correction: move.reason
+        case .loanOut: loan.map { $0.direction == .lent ? "Lent to \($0.person)" : "Paid back to \($0.person)" } ?? move.reason
+        case .loanIn: loan.map { $0.direction == .lent ? "Paid back by \($0.person)" : "Borrowed from \($0.person)" } ?? move.reason
         }
     }
 
@@ -155,9 +204,13 @@ struct MoveRow: View {
 
     private var amount: String {
         switch move.kind {
-        case .income, .putBack: "+\(model.text(move.amount))"
+        case .income, .putBack, .loanIn: "+\(model.text(move.amount))"
         case .correction: move.amount > .zero ? "+\(model.text(move.amount))" : model.text(move.amount)
-        case .expense, .setAside, .purchase: model.text(-move.amount)
+        case .expense, .setAside, .purchase, .loanOut: model.text(-move.amount)
         }
     }
+}
+
+extension AsideCore.Category: @retroactive Identifiable {
+    public var id: Self { self }
 }

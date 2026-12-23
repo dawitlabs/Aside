@@ -2,6 +2,7 @@ import AsideCore
 import SwiftUI
 
 struct HomeView: View {
+    private enum Sheet: Identifiable { case spend, salary, pace, split; var id: Self { self } }
     private enum Axis { case pages, money }
 
     @Environment(AppModel.self) private var model
@@ -11,8 +12,7 @@ struct HomeView: View {
     @State private var axis: Axis?
     @State private var pull: CGFloat = 0
     @State private var isPlanning = false
-    @State private var isSpending = false
-    @State private var setsSalary = false
+    @State private var sheet: Sheet?
 
     private var plans: [Plan] { model.openPlans }
     private var index: Int { plans.firstIndex { $0.id == model.shownThing } ?? 0 }
@@ -32,8 +32,17 @@ struct HomeView: View {
         .screenLook()
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $isPlanning) { PlanView().sheetLook() }
-        .sheet(isPresented: $isSpending) { SpendView().sheetLook() }
-        .sheet(isPresented: $setsSalary) { SalarySheet().sheetLook() }
+        .sheet(item: $sheet) { sheet in
+            Group {
+                switch sheet {
+                case .spend: SpendView()
+                case .salary: SalarySheet()
+                case .pace: PaceSheet()
+                case .split: SplitSheet()
+                }
+            }
+            .sheetLook()
+        }
     }
 
     private var header: some View {
@@ -50,17 +59,19 @@ struct HomeView: View {
             BigMoney(money: free)
                 .padding(.leading, -3)
                 .accessibilityLabel("\(model.text(free)) free to spend")
-            Button { setsSalary = true } label: {
-                Text(salaryText).foregroundStyle(Color.quiet).frame(minHeight: 44).contentShape(.rect)
+            let line = line
+            Button { sheet = line.opens } label: {
+                Text(line.text).foregroundStyle(line.opens == .split ? Color.ink : Color.quiet).fontWeight(line.opens == .split ? .semibold : nil).contentTransition(.numericText()).frame(minHeight: 44).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
-                    Button { isSpending = true } label: { Chip(text: "I spent", isOn: false) }
+                    Button { sheet = .spend } label: { Chip(text: "I spent", isOn: false) }
                     NavigationLink(value: Route.month) {
                         Chip(text: model.today.noon.formatted(.dateTime.month(.wide)), isOn: false)
                     }
                     NavigationLink(value: Route.converter) { Chip(text: "Convert", isOn: false) }
+                    NavigationLink(value: Route.loans) { Chip(text: "Loans", isOn: false) }
                 }
                 .buttonStyle(PressStyle())
             }
@@ -73,11 +84,14 @@ struct HomeView: View {
         .padding(.top, 4)
     }
 
-    private var salaryText: String {
-        guard let salary = model.book.salary else { return "Set your salary date" }
-        guard let next = salary.nextDay else { return "Salary is paused" }
-        let days = model.today.days(until: next)
-        return days == 1 ? "Salary comes tomorrow" : "Salary in \(days) days"
+    private var line: (text: String, opens: Sheet) {
+        guard model.book.salary != nil else { return ("Set your salary date", .salary) }
+        if model.salaryToShare != nil { return ("Your salary is in. Share it out", .split) }
+        guard let pace = model.book.pace(today: model.today) else { return ("Salary is paused", .salary) }
+        let until = pace.days == 1 ? "salary tomorrow" : "salary in \(pace.days) days"
+        if pace.isShort { return ("\(model.text(-pace.available)) short, \(until)", .pace) }
+        if pace.leftToday < .zero { return ("\(model.text(-pace.leftToday)) over today, \(until)", .pace) }
+        return ("\(model.text(pace.leftToday)) left today, \(until)", .pace)
     }
 
     private var pages: some View {
@@ -121,7 +135,7 @@ struct HomeView: View {
                             .contentTransition(.numericText(value: Double(held.minor)))
                     }
                     Spacer()
-                    Text(isReady ? "Ready to buy" : plan.day?.countdown(from: model.today) ?? "No day yet")
+                    Text(isReady ? "Ready to buy" : plan.isInDoubt(on: model.today) ? "Still want it?" : plan.day?.countdown(from: model.today) ?? "No day yet")
                         .foregroundStyle(isReady ? Color.ink : Color.quiet)
                 }
                 .padding(.horizontal, 24)
@@ -251,4 +265,11 @@ private struct StillStyle: ButtonStyle {
 
 extension Money {
     func part(of whole: Money) -> Double { whole > .zero ? min(max(Double(minor) / Double(whole.minor), 0), 1) : 0 }
+}
+
+extension Plan {
+    /// Time to ask whether it is still wanted. Not right before it is bought.
+    func isInDoubt(on today: LocalDay) -> Bool {
+        isOpen && askAgainOn <= today && (day.map { today.days(until: $0) > 1 } ?? true)
+    }
 }

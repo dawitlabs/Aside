@@ -12,6 +12,9 @@ A native iPhone app for spending on purpose. You see what is free to spend, plan
 - **Schedule**: income, a bill or a top-up that repeats.
 
 - **Salary**: a monthly amount on a day you choose.
+- **Left today**: what can be spent each day until the salary, after bills, planned savings and debts.
+- **Loan**: money lent or borrowed, until it is paid back.
+- **Limit**: the most to spend on one category in a month.
 - **Currency**: birr to start with, and any other. An expense or price can be typed in another currency and is converted at the day's rate.
 
 Your money and photos stay on the phone. There is no account. The app goes online only to download exchange rates, and never sends an amount.

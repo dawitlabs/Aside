@@ -16,6 +16,8 @@ struct SpendView: View {
     @State private var photos: [Photo] = []
     @State private var picks: [PhotosPickerItem] = []
     @State private var picksPhotos = false
+    @State private var scans = false
+    @State private var isReading = false
     @State private var problem: String?
     @State private var asksToDelete = false
     @FocusState private var isTyping: Bool
@@ -36,7 +38,7 @@ struct SpendView: View {
             BigMoney(money: pad.money, size: 76, currency: pad.currency)
             CurrencyChoice(pad: $pad).padding(.top, 6)
             why
-            Text(problem ?? " ").font(.host(15, .medium, like: .subheadline)).padding(.top, 6).accessibilityHidden(problem == nil)
+            Text(problem ?? limitText ?? " ").font(.host(15, .medium, like: .subheadline)).foregroundStyle(problem == nil ? Color.quiet : Color.ink).padding(.top, 6).accessibilityHidden(problem == nil && limitText == nil)
             Spacer(minLength: 6)
             if !isIncome { categories }
             options.padding(.vertical, 8)
@@ -46,6 +48,13 @@ struct SpendView: View {
         .padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 8)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear { pad = AmountEntry(editing?.amount ?? .zero, currency: model.book.currency) }
+        .fullScreenCover(isPresented: $scans) {
+            ReceiptCamera { image in
+                scans = false
+                if let image { Task { await read(image) } }
+            }
+            .ignoresSafeArea()
+        }
         .photosPicker(isPresented: $picksPhotos, selection: $picks, maxSelectionCount: 4, matching: .images)
         .onChange(of: picks) { _, items in if !items.isEmpty { Task { await read(items) } } }
         .confirmationDialog("Delete this?", isPresented: $asksToDelete, titleVisibility: .visible) {
@@ -83,6 +92,14 @@ struct SpendView: View {
                     .focused($isTyping)
                     .submitLabel(.done)
                     .frame(minHeight: 50)
+                if !isIncome, ReceiptCamera.isSupported {
+                    Button { scans = true } label: {
+                        Group { if isReading { ProgressView() } else { Image(systemName: "doc.text.viewfinder").font(.system(size: 21)) } }
+                            .frame(width: 44, height: 48).contentShape(.rect)
+                    }
+                    .disabled(isReading)
+                    .accessibilityLabel("Scan a receipt")
+                }
                 Button { picksPhotos = true } label: {
                     if let photo = photos.first, let image = model.shelf.original(photo) {
                         Image(uiImage: image).resizable().scaledToFill().frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 10)).frame(width: 48, height: 48)
@@ -130,14 +147,33 @@ struct SpendView: View {
     private func read(_ items: [PhotosPickerItem]) async {
         var added: [Photo] = []
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self), let lifted = try? await PhotoLifter.lift(data) else { continue }
+            guard let data = try? await item.loadTransferable(type: Data.self), let lifted = try? await PhotoLifter.lift(data, findsObject: false) else { continue }
             if let photo = try? await model.shelf.add(lifted) { added.append(photo) }
         }
         picks = []
         if added.isEmpty { fail("Those photos could not be opened.") } else { photos = added }
     }
 
+    private var limitText: String? {
+        guard !isIncome, let status = model.book.limitStatus(category, in: LocalDay(day, in: .current)) else { return nil }
+        return status.isOver ? "\(model.text(-status.left)) over your limit this month" : "\(model.text(status.left)) left for \(category.name) this month"
+    }
+
+    private func read(_ image: UIImage) async {
+        isReading = true
+        defer { isReading = false }
+        guard let data = image.jpegData(compressionQuality: 0.9) else { return fail("That receipt could not be read.") }
+        let receipt = await ReceiptReader.read(data, currency: pad.currency)
+        if let lifted = try? await PhotoLifter.lift(data, findsObject: false), let photo = try? await model.shelf.add(lifted) { photos = [photo] + photos }
+        if reason.isEmpty, let shop = receipt.shop { reason = shop }
+        guard let total = receipt.total else { return fail("The total could not be read. Type it in.") }
+        withAnimation(.snappy) { pad = AmountEntry(total, currency: pad.currency) }
+        problem = nil
+        model.feel.settle()
+    }
+
     private func save() {
+        var spent: Move?
         let chosen = LocalDay(day, in: .current)
         guard let amount = model.inBook(pad) else { return fail("There is no exchange rate for this yet.") }
         var entry = model.entry(amount, reason: reason, photos: photos, on: chosen)
@@ -154,7 +190,7 @@ struct SpendView: View {
             } else if isIncome {
                 try book.earn(entry)
             } else {
-                try book.spend(entry, on: category)
+                spent = try book.spend(entry, on: category)
             }
         }
         if let trouble {
@@ -164,6 +200,7 @@ struct SpendView: View {
         model.feel.settle()
         dismiss()
         if cadence != nil { model.wake() }
+        if let spent { model.warnAboutLimit(spent) }
     }
 
     private func delete() {

@@ -9,6 +9,10 @@ struct SettingsView: View {
     @State private var fixesBalance = false
     @State private var isRefused = false
     @State private var setsSalary = false
+    @State private var opensBackup = false
+    @State private var backup: URL?
+    @State private var isPacking = false
+    @State private var backupProblem: String?
     @State private var pickedCurrency: AsideCore.Currency?
     @State private var nextCurrency: AsideCore.Currency?
     @State private var problem: String?
@@ -25,11 +29,17 @@ struct SettingsView: View {
                     DatePicker("Time of day", selection: time, displayedComponents: .hourAndMinute).frame(minHeight: 52)
                     if isRefused { refused }
                 }
+                Toggle("Lock with Face ID", isOn: Binding(get: { model.state.asksForFace ?? false }, set: { on in Task { if await !model.lockWithFace(on) { model.feel.refuse() } } }))
+                    .tint(Color(uiColor: .systemGreen))
+                    .frame(minHeight: 52)
                 Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) }
                 Button { picksCurrency = true } label: { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) }
                 if let problem { Text(problem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
                 NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }
                 NavigationLink(value: Route.bought) { FactRow("Things you bought", value: "\(BoughtView.bought(in: model.book).count)") }
+                Button(action: pack) { FactRow("Save a backup", note: "One file with your money and photos. Anyone who has it can read it.", value: isPacking ? "One moment" : "Save") }.disabled(isPacking)
+                Button { opensBackup = true } label: { FactRow("Open a backup", value: "Choose") }
+                if let backupProblem { Text(backupProblem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
                 Text("Your money and photos stay on this iPhone, and in its backup. Aside has no account and no ads. It goes online only to get exchange rates, and never sends your amounts.")
                     .foregroundStyle(Color.quiet).padding(.top, 24)
             }
@@ -38,6 +48,10 @@ struct SettingsView: View {
         }
         .screenLook()
         .task(id: phase) { isRefused = await model.notificationsRefused() }
+        .opensBackup(isPresented: $opensBackup)
+        .fileMover(isPresented: Binding(get: { backup != nil }, set: { if !$0 { backup = nil } }), file: backup) { result in
+            if case .failure = result { backupProblem = "The backup was not saved. Try another place." } else { model.feel.settle() }
+        }
         .sheet(isPresented: $picksCurrency, onDismiss: askAboutCurrency) {
             CurrencyPicker(selected: model.book.currency) { currency in
                 pickedCurrency = currency
@@ -67,6 +81,15 @@ struct SettingsView: View {
 
     private var salaryNote: String? {
         model.book.salary.map { $0.nextDay.map { "Next: \($0.name(from: model.today))" } ?? "Paused" }
+    }
+
+    private func pack() {
+        isPacking = true
+        backupProblem = nil
+        Task {
+            do { backup = try await model.makeBackup() } catch { backupProblem = "The backup could not be made. Check that your iPhone has free space." }
+            isPacking = false
+        }
     }
 
     private var refused: some View {

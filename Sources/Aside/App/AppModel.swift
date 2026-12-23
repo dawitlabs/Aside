@@ -4,7 +4,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case thing(Plan.ID)
-    case month, settings, bought, converter
+    case month, settings, bought, converter, loans
 }
 
 @Observable
@@ -25,6 +25,7 @@ final class AppModel {
     let shelf: PhotoShelf
     let feel = Feel()
     let exchange: Exchange
+    let lock = Lock()
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let notifier = Notifier()
     @ObservationIgnored private var pendingSave: AppState?
@@ -72,6 +73,7 @@ final class AppModel {
             case .recoveredFromBackup: recoveryMessage = "The last save was damaged, so Aside opened the one before it. Check your latest change."
             case .startedOver: recoveryMessage = "Your saved money could not be read, so Aside started again. The old file was kept on this iPhone."
             }
+            lock.start(isOn: state.asksForFace ?? false)
             launch = .ready
             shownThing = openPlans.first?.id
             wake()
@@ -135,6 +137,58 @@ final class AppModel {
             plan()
             if let notice = planner.now(move, in: book) { notifier.show([notice], pictures: picture) }
         }
+    }
+
+    /// The salary that just came in, while there is still something to give it to.
+    var salaryToShare: Move? {
+        guard let salary = book.recentSalary(today: today), salary.id != state.sharedSalary, free > .zero else { return nil }
+        let balances = book.balances
+        return openPlans.contains { balances.setAside(for: $0.id) < $0.price } ? salary : nil
+    }
+
+    /// An empty list means "not this time". Both answers end the question until the next salary.
+    func shareSalary(_ parts: [SplitPart]) -> Bool {
+        let salary = salaryToShare?.id
+        var moves: [Move] = []
+        guard change({ book throws(BookProblem) in moves = try book.share(parts, day: today, at: .now) }) == nil else { return false }
+        state.sharedSalary = salary
+        save()
+        tell { $0.shared(moves, in: $1) }
+        return true
+    }
+
+    func warnAboutLimit(_ move: Move) {
+        guard case .expense(let category) = move.kind else { return }
+        tell { $0.limitCrossed(by: move, in: $1, named: category.name) }
+    }
+
+    func askForNotices() {
+        Task { if state.notices.isOn, await notifier.askPermission() { plan() } }
+    }
+
+    private func tell(_ make: (NoticePlanner, Book) -> Notice?) {
+        guard let notice = make(planner, book) else { return }
+        Task { if await notifier.askPermission() { notifier.show([notice], pictures: picture) } }
+    }
+
+    /// False if the owner was not recognised.
+    func lockWithFace(_ on: Bool) async -> Bool {
+        guard await lock.turn(on: on) else { return false }
+        state.asksForFace = on
+        save()
+        return true
+    }
+
+    func use(_ backup: OpenedBackup) async throws {
+        try await shelf.takeIn(backup.photos)
+        var next = backup.state
+        next.asksForFace = state.asksForFace
+        next.hasStarted = true
+        state = next
+        path = []
+        shownThing = openPlans.first?.id
+        save()
+        wake()
     }
 
     func start(with amount: Money) {

@@ -25,6 +25,10 @@ final class PhotoShelf {
 
     func add(_ lifted: LiftedPhoto) async throws -> Photo { try await files.add(lifted.jpeg, cutout: lifted.cutout) }
 
+    func savedFiles(for photos: Set<Photo>) async -> [URL] { await files.files(for: photos) }
+
+    func takeIn(_ folder: URL) async throws { try await files.takeIn(folder) }
+
     /// A day's grace, so a photo in a form that is still open is never deleted.
     func sweep(keeping used: Set<Photo>) async {
         try? await files.sweep(keeping: used, olderThan: .now.addingTimeInterval(-86_400))

@@ -70,7 +70,8 @@ extension BookProblem {
         case .moreThanNeeded(let needed): "It only needs \(format.string(needed)) more."
         case .moreThanSetAside(let held): "Only \(format.string(held)) is set aside."
         case .currencyInUse: "This currency counts cents differently, so your amounts can’t move to it."
-        case .planMissing, .planClosed, .moveMissing, .moveIsFixed, .scheduleMissing: "That has already changed."
+        case .moreThanOwed(let left): "Only \(format.string(left)) is still open."
+        case .loanMissing, .planMissing, .planClosed, .moveMissing, .moveIsFixed, .scheduleMissing: "That has already changed."
         }
     }
 }

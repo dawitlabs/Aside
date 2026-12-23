@@ -18,6 +18,8 @@ enum ScreenCheck {
             case "thing": model.path = model.openPlans.first.map { [.thing($0.id)] } ?? []
             case "month": model.path = [.month]
             case "settings": model.path = [.settings]
+            case "loans": model.path = [.loans]
+            case "convert": model.path = [.converter]
             default: break
             }
         }
@@ -25,6 +27,12 @@ enum ScreenCheck {
     }
 
     private static func fill(_ model: AppModel) async {
+        let loan = Loan(direction: .lent, person: "Sam", reason: "Train ticket", day: model.today.adding(days: 6), createdOn: model.today)
+        model.change { book throws(BookProblem) in
+            try book.setSalary(Money(minor: 90_000), reason: "Salary", dayOfMonth: model.today.adding(days: 12).day, after: model.today)
+            try book.add(loan, of: model.entry(Money(minor: 4_000)))
+            book.setLimit(Money(minor: 8_000), for: .eatingOut)
+        }
         let things: [(String, String, String, Int, Int, Int?)] = [
             ("Desk lamp", "lamp.desk.fill", "The room is too dark to read in after four.", 65, 65, 5),
             ("Backpack", "backpack.fill", "One bag for work and weekends.", 95, 19, nil),
