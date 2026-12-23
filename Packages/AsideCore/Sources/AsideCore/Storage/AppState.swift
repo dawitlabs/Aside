@@ -1,7 +1,7 @@
 import Foundation
 
 public struct AppState: Codable, Equatable, Sendable {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
 
     public private(set) var version = currentVersion
     public var book: Book
@@ -20,6 +20,7 @@ public struct AppState: Codable, Equatable, Sendable {
     /// Marks an older save as this version, so an older app refuses it instead of dropping what it does not know.
     func upgraded() -> AppState {
         var next = self
+        if version < 3 { next.book.takeBorrowedMoneyOut() }
         next.version = Self.currentVersion
         return next
     }

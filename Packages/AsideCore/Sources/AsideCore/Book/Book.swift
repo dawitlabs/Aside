@@ -186,7 +186,7 @@ public struct Book: Codable, Equatable, Sendable {
         let person = try Self.filled(loan.person, or: .nameMissing)
         let entry = try checked(entry, otherwise: loan.reason.isEmpty ? person : loan.reason)
         savedLoans = loans + [Loan(id: loan.id, direction: loan.direction, person: person, reason: loan.reason, day: loan.day, createdOn: loan.createdOn)]
-        return record(loan.direction == .lent ? .loanOut(loan.id) : .loanIn(loan.id), entry)
+        return record(loan.direction == .lent ? .loanOut(loan.id) : .borrowed(loan.id), entry)
     }
 
     @discardableResult
@@ -195,7 +195,23 @@ public struct Book: Codable, Equatable, Sendable {
         let entry = try checked(entry, otherwise: loan.reason.isEmpty ? loan.person : loan.reason)
         let left = left(of: loan)
         guard entry.amount <= left else { throw .moreThanOwed(left) }
-        return record(loan.direction == .lent ? .loanIn(id) : .loanOut(id), entry)
+        return record(loan.direction == .lent ? .loanIn(id) : .repaid(id), entry)
+    }
+
+    /// Until version 3, borrowed money was added to the balance. A correction made after that already
+    /// brought the balance in line, so it takes over the difference and the corrected balance stays true.
+    mutating func takeBorrowedMoneyOut() {
+        let borrowed = Set(loans.filter { $0.direction == .borrowed }.map(\.id))
+        for index in moves.indices {
+            guard let loan = moves[index].loan, borrowed.contains(loan) else { continue }
+            let change = moves[index].changeInFree
+            switch moves[index].kind {
+            case .loanIn: moves[index].kind = .borrowed(loan)
+            case .loanOut: moves[index].kind = .repaid(loan)
+            default: continue
+            }
+            if let later = moves[index...].firstIndex(where: { $0.kind == .correction }) { moves[later].amount += change }
+        }
     }
 
     /// Closes a loan that will not be paid back. The balance stays as it is.
@@ -358,7 +374,7 @@ public struct Book: Codable, Equatable, Sendable {
         guard let index = moves.firstIndex(where: { $0.id == id }) else { throw .moveMissing }
         switch moves[index].kind {
         case .income, .expense: return index
-        case .correction, .setAside, .putBack, .purchase, .loanOut, .loanIn: throw .moveIsFixed
+        case .correction, .setAside, .putBack, .purchase, .loanOut, .loanIn, .borrowed, .repaid: throw .moveIsFixed
         }
     }
 

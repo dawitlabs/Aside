@@ -60,6 +60,9 @@ public struct IncomingMessage: Equatable, Sendable {
 
 /// Reads the wording Ethiopian banks and wallets use. A message without a balance or a reference is not trusted.
 public enum BankReader {
+    /// Goes up when more wordings are understood, so that old messages are read again.
+    static let version = 2
+
     private static let number = #"\d[\d,]*(?:\.\d{1,2})?"#
     private static let birr = #"(?:ETB|Birr|Br\.?)\s*"#
     private static let wentOut = #"debited|debit transaction|you have (?:successfully )?(?:transferred|transfered|sent|paid|bought|purchased|recharged|withdrawn)|withdrawal|ከፍለዋል|ልከዋል|አስተላልፈዋል|ገዝተዋል"#
@@ -85,7 +88,8 @@ public enum BankReader {
         found.bank = bank(among: named, in: text)
         found.digits = first(#"your (?:\w+ )?account(?: number)?\W{0,3}(\d*\*+\d+)"#, in: text)?.split(separator: "*").last.map(String.init)
 
-        if matches(#"(?:otp|code|pin|password)\s*(?:is|:)?\s*\d{4,}"#, in: text) { return .nothing }
+        // "Merchant code 123456" is part of a real payment, which also tells the balance.
+        if found.balance == nil, isCode(text) { return .nothing }
         if matches("failed|declined|unsuccessful|insufficient|not completed|pending", in: text) { return .nothing }
         guard let phrase = verb(in: text) else { return found.balance == nil ? .nothing : .balanceOnly(found) }
         if phrase.isIn, matches("received.{0,30}airtime", in: text) { return .nothing }
@@ -107,6 +111,13 @@ public enum BankReader {
         found.isCash = !phrase.isIn && found.who == nil && matches(#"\batm\b|withdraw|\bcash\b"#, in: text)
         found.mentions = named.map(\.name) + captures(#"\*+(\d+)"#, in: text)
         return found.balance == nil && found.reference == nil ? .nothing : .moved(found)
+    }
+
+    private static func isCode(_ text: String) -> Bool { matches(#"(?:otp|code|pin|password)\s*(?:is|:)?\s*\d{4,}"#, in: text) }
+
+    /// Talks about an amount of money. Login codes never do, as far as anyone should see.
+    static func namesAnAmount(_ text: String) -> Bool {
+        !isCode(text) && (matches("\(birr)\(number)", in: text) || matches("\(number) ?(?:ETB|birr|ብር)", in: text))
     }
 
     private static func verb(in text: String) -> (range: NSRange, isIn: Bool)? {

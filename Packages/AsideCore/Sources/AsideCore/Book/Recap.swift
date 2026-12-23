@@ -28,7 +28,7 @@ extension Book {
             case .income: earned += move.amount
             case .setAside: saved += move.amount
             case .putBack: saved -= move.amount
-            case .expense, .purchase, .correction, .loanOut, .loanIn: break
+            case .expense, .purchase, .correction, .loanOut, .loanIn, .borrowed, .repaid: break
             }
         }
         let bought = plans.filter { if case .bought(let day) = $0.status { day >= first && day <= last } else { false } }

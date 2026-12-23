@@ -31,14 +31,14 @@ struct LoansView: View {
         .sheet(isPresented: $isAdding) { LoanForm().sheetLook() }
         .sheet(item: $paying) { loan in
             let left = model.book.left(of: loan)
-            AmountSheet(title: loan.direction == .lent ? "\(loan.person) paid you" : "You paid \(loan.person)", note: "\(model.text(left)) is still open.", action: "Done", start: left, most: left, currency: model.book.currency) { amount in
+            AmountSheet(title: loan.direction == .lent ? "\(loan.person) paid you" : "You paid \(loan.person)", note: "\(model.text(left)) is still open." + (loan.direction == .lent ? "" : " Your balance stays the same."), action: "Done", start: left, most: left, currency: model.book.currency) { amount in
                 let problem = model.change { book throws(BookProblem) in _ = try book.payBack(model.entry(amount), for: loan.id) }
                 if problem == nil { model.feel.settle() } else { model.feel.refuse() }
             }
         }
         .confirmationDialog("Delete this loan?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { loan in
             Button("Delete", role: .destructive) { model.change { book throws(BookProblem) in try book.removeLoan(loan.id) } }
-        } message: { _ in Text("Your balance changes as if it never happened.") }
+        } message: { loan in Text(loan.direction == .lent ? "Your balance changes as if it never happened." : "Your balance stays the same.") }
     }
 
     @ViewBuilder
@@ -106,7 +106,7 @@ private struct LoanForm: View {
         .presentationDetents([.height(500), .large])
         .onAppear { day = model.today.adding(days: 14).noon }
         .sheet(isPresented: $typesAmount) {
-            AmountSheet(title: direction == .lent ? "How much did you lend?" : "How much did you borrow?", note: direction == .lent ? "It leaves your balance until it comes back." : "It is added to your balance.", action: "Done", start: amount, currency: model.book.currency, takesAnyCurrency: true) { amount = $0 }
+            AmountSheet(title: direction == .lent ? "How much did you lend?" : "How much did you borrow?", note: direction == .lent ? "It leaves your balance until it comes back." : "Your balance stays the same. Aside remembers what you owe.", action: "Done", start: amount, currency: model.book.currency, takesAnyCurrency: true) { amount = $0 }
         }
     }
 

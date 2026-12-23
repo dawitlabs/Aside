@@ -20,13 +20,42 @@ import Testing
         #expect(book.spending(from: today, through: today).total == .zero)
     }
 
-    @Test func borrowedMoneyArrivesAndIsPaidBack() throws {
+    @Test func borrowedMoneyLeavesTheBalanceAlone() throws {
         var book = try book(free: 10)
         let loan = loan(.borrowed)
         try book.add(loan, of: entry(90))
-        #expect(book.balances.free == cash(100) && book.left(of: loan) == cash(90))
-        try book.payBack(entry(90), for: loan.id)
-        #expect(book.balances.free == cash(10) && book.left(of: loan) == .zero)
+        #expect(book.balances.free == cash(10) && book.left(of: loan) == cash(90))
+        #expect(throws: BookProblem.moreThanOwed(cash(90))) { try book.payBack(entry(91), for: loan.id) }
+        try book.payBack(entry(40), for: loan.id)
+        #expect(book.balances.free == cash(10) && book.left(of: loan) == cash(50))
+        try book.payBack(entry(50), for: loan.id)
+        #expect(book.balances.free == cash(10) && book.openLoans(.borrowed).isEmpty)
+        #expect(book.spending(from: today, through: today).total == .zero)
+    }
+
+    /// One loan before the balance was corrected, one after it, and money lent, which still counts.
+    @Test func anOlderSaveStopsCountingBorrowedMoney() async throws {
+        var book = try book(free: 10)
+        let settled = loan(.borrowed), open = loan(.borrowed), given = loan(.lent)
+        try book.add(settled, of: entry(90))
+        try book.payBack(entry(20), for: settled.id)
+        try book.correctFree(to: entry(500, "Matched with the bank"))
+        try book.add(open, of: entry(30))
+        try book.add(given, of: entry(5))
+        var text = String(decoding: try JSONEncoder().encode(AppState(book: book)), as: UTF8.self)
+        text = text.replacingOccurrences(of: "\"borrowed\":{", with: "\"loanIn\":{").replacingOccurrences(of: "\"repaid\":{", with: "\"loanOut\":{").replacingOccurrences(of: "\"version\":3", with: "\"version\":2")
+        // Version 2 had added 90 and taken 20 before the correction, which was that much smaller.
+        text = text.replacingOccurrences(of: "\"amount\":49000", with: "\"amount\":42000")
+        let folder = temporaryFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: folder.appending(path: "book.json"))
+        let store = StateStore(directory: folder, currency: .birr)
+        let state = try await store.load().state
+        #expect(text.contains("loanIn") && text.contains("42000"))
+        #expect(state.book.balances.free == cash(495))
+        #expect(state.book.left(of: settled) == cash(70) && state.book.left(of: open) == cash(30) && state.book.left(of: given) == cash(5))
+        try await store.save(state)
+        #expect(try await store.load().state == state)
     }
 
     @Test func forgivingKeepsTheBalanceAndDeletingUndoesIt() throws {
@@ -67,7 +96,7 @@ import Testing
         try book.add(Loan(direction: .borrowed, person: "Sam", reason: "", day: day(2027, 1, 12), createdOn: today), of: entry(100))
         let pace = try #require(book.pace(today: today))
         #expect(pace.days == 10 && pace.bills == cash(200) && pace.savings == cash(50) && pace.owed == cash(100))
-        #expect(pace.available == cash(750) && pace.perDay == cash(75))
+        #expect(pace.available == cash(650) && pace.perDay == cash(65))
     }
 
     @Test func todaysSpendingComesOffTodayOnly() throws {

@@ -24,7 +24,7 @@ extension Book {
             switch move.kind {
             case .expense(let category): group = .category(category)
             case .purchase: group = .plans
-            case .income, .setAside, .putBack, .correction, .loanOut, .loanIn: continue
+            case .income, .setAside, .putBack, .correction, .loanOut, .loanIn, .borrowed, .repaid: continue
             }
             groups[group, default: .zero] += move.amount
             days[move.day, default: .zero] += move.amount

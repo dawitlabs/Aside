@@ -27,8 +27,13 @@ extension Book {
     /// What still has to be paid back.
     public func left(of loan: Loan) -> Money {
         guard !loan.isForgiven else { return .zero }
-        let change = moves.filter { $0.loan == loan.id }.map(\.changeInFree).total()
-        return max(loan.direction == .lent ? -change : change, .zero)
+        let open = moves.filter { $0.loan == loan.id }.map { move in
+            switch move.kind {
+            case .loanOut, .borrowed: move.amount
+            default: -move.amount
+            }
+        }
+        return max(open.total(), .zero)
     }
 
     public func openLoans(_ direction: Loan.Direction) -> [Loan] {

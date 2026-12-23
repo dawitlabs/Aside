@@ -6,12 +6,13 @@ struct BankView: View {
     @Environment(AppModel.self) private var model
     @State private var guide: BankGuide.Kind?
     @State private var editing: Move?
+    @State private var showsSkipped = false
     @State private var answer: String?
 
     var body: some View {
-        let banks = model.state.banks, moves = model.state.bankMoves.prefix(20)
+        let banks = model.state.banks, months = months(of: model.state.bankMoves)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if banks.accounts.isEmpty {
                     Text("Bank messages").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2)
                     Text("Your bank texts you when money moves. Your iPhone can pass those messages to Aside. Aside logs them by itself, and your balance is what your bank says it is.").foregroundStyle(Color.quiet).padding(.top, 14)
@@ -30,11 +31,19 @@ struct BankView: View {
                 if #available(iOS 26, *) {
                     Button { guide = .old } label: { FactRow("Bring in old messages", note: importNote, value: "Open") }.padding(.top, 14)
                 }
-                if !moves.isEmpty {
-                    Text("From your messages").font(.heading).padding(.top, 26).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-                    ForEach(moves) { move in Button { editing = move } label: { MoveRow(move: move, showsPlan: true) }.accessibilityHint("Edit") }
+                if let skipped = model.lastSync?.skipped, !skipped.isEmpty {
+                    Button { showsSkipped = true } label: { FactRow("Not logged", note: "Messages with an amount in them. Look for a real payment.", value: "\(skipped.count)") }
                 }
-                if let answer { Text(answer).font(.host(15, .medium, like: .subheadline)).padding(.top, 20) }
+                if let answer { Text(answer).font(.host(15, .medium, like: .subheadline)).padding(.vertical, 12) }
+                ForEach(months, id: \.first) { month in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(month.first.noon.formatted(.dateTime.month(.wide).year())).font(.heading).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Text(month.moves.count == 1 ? "1 entry" : "\(month.moves.count) entries").font(.small14).foregroundStyle(Color.quiet)
+                    }
+                    .padding(.top, 26).padding(.bottom, 4)
+                    ForEach(month.moves) { move in Button { editing = move } label: { MoveRow(move: move, showsPlan: true) }.accessibilityHint("Edit") }
+                }
             }
             .buttonStyle(PressStyle())
             .padding(.horizontal, 24).padding(.bottom, 24)
@@ -47,15 +56,29 @@ struct BankView: View {
         #endif
         .sheet(item: $guide) { BankGuide(kind: $0).sheetLook() }
         .sheet(item: $editing) { SpendView(editing: $0).sheetLook() }
+        .sheet(isPresented: $showsSkipped) { SkippedView(messages: model.lastSync?.skipped ?? []).sheetLook() }
+    }
+
+    /// Newest first, as they come.
+    private func months(of moves: [Move]) -> [(first: LocalDay, moves: [Move])] {
+        var months: [(first: LocalDay, moves: [Move])] = []
+        for move in moves {
+            let first = LocalDay(year: move.day.year, month: move.day.month, day: 1)
+            if months.last?.first == first { months[months.count - 1].moves.append(move) } else { months.append((first, [move])) }
+        }
+        return months
     }
 
     private var importNote: String {
         if model.isReadingBank { return "Reading them now" }
         if model.couldNotSync { return "The shortcut didn’t run. Open this to get it again." }
         guard let last = model.lastSync else { return "See what you spent before Aside" }
-        guard last.messages > 0 else { return "The shortcut found no messages with ETB or ብር" }
-        return "Messages read: \(last.messages). New entries: \(last.entries)."
+        guard let first = last.first, let newest = last.last else { return "The shortcut found no messages with ETB or ብር" }
+        let days = first == newest ? first.name(from: model.today) : "\(date(first)) to \(date(newest))"
+        return "\(last.messages) messages found, \(days). New entries: \(last.made.count)."
     }
+
+    private func date(_ day: LocalDay) -> String { day.noon.formatted(.dateTime.day().month(.abbreviated).year()) }
 
     private func actions(isNew: Bool) -> some View {
         VStack(spacing: 10) {
@@ -74,16 +97,45 @@ struct BankView: View {
 
     private func paste(_ texts: [String]) {
         let before = model.state.banks
-        let made = model.take(texts.flatMap { IncomingMessage.all(in: $0, today: model.today) })
+        let messages = texts.flatMap { IncomingMessage.all(in: $0, today: model.today) }
+        let made = model.take(messages)
         if !made.isEmpty {
             answer = nil
             model.feel.settle()
+        } else if messages.allSatisfy({ BankReader.read($0.text, today: model.today) == .nothing }) {
+            answer = "Aside sees no money that moved in this message."
+            model.feel.refuse()
         } else if before == model.state.banks {
             answer = "Aside has already read this message."
             model.feel.refuse()
         } else {
-            answer = "Nothing new to log. Either no money moved in this message, or Aside already counts it."
+            answer = "Nothing new to log. Aside already counts this."
         }
+    }
+}
+
+private struct SkippedView: View {
+    @Environment(AppModel.self) private var model
+    let messages: [IncomingMessage]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("Not logged").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2)
+                Text("Aside saw an amount here, but no money that moved. Adverts and failed payments belong here. A real payment does not: that bank writes in a way Aside doesn’t know yet.")
+                    .foregroundStyle(Color.quiet).padding(.top, 10).padding(.bottom, 12)
+                ForEach(Array(messages.reversed().enumerated()), id: \.offset) { _, message in
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let day = message.day { Text(day.name(from: model.today)).font(.small14).foregroundStyle(Color.quiet) }
+                        Text(message.text).textSelection(.enabled)
+                    }
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 24)
+        }
+        .presentationDetents([.large])
     }
 }
 

@@ -34,13 +34,14 @@
 - **The daily amount only counts money that is already there.** Income expected before payday is left out, so the number is safe to spend.
 - **Spending today comes off today's share.** It does not lower every other day until tomorrow.
 - **The payday split uses at most half** of what is left after bills. Plans with the nearest day come first. Nothing moves until it is approved.
-- **Loans are not spending.** They change the balance, but stay out of the month's total and the limits.
+- **Loans are not spending.** They stay out of the month's total and the limits. Lent money leaves the balance until it comes back.
+- **Borrowed money never changes the balance**, when it comes or when it goes back, because it is not the owner's. If it goes through the bank, the balance still follows the bank.
 - **A limit warns twice at most**: at four fifths, and when it is passed. It never blocks an entry.
 - **"Still want it?" is asked after a week, then every 30 days**, and not when the buying day is tomorrow or closer.
 - **Receipts are read on the phone** with Apple's Vision framework. If there is no line with a total, the app says so and does not guess.
 - **The lock covers the app in its own window**, because sheets sit above the main screen. It accepts the passcode too. A phone without a passcode stays open, or its owner would be locked out for good. Notifications still show amounts.
 - **A backup is one file that is not encrypted**, and the app says so. Photo names inside it are checked before anything is written.
-- **Saves are version 2.** An older app refuses them instead of dropping loans and limits.
+- **Saves are version 3.** An older app refuses them instead of dropping what it does not know. Opening a version 2 save takes borrowed money out of the balance.
 
 ## Bank messages
 
@@ -52,6 +53,7 @@
 - **Money moved between your own accounts cancels out**, if one message names the other account. Only the fee stays.
 - **In birr the balance is what the banks say, and nobody types it.** This was asked for on 23 December 2026. Each message that changes something makes the free balance the banks' total without the money that is set aside. An entry typed by hand counts until the next message, so cash is not tracked for long. Other currencies have no bank messages, so there the balance is still typed.
 - **Old messages come in through a second shortcut**, which finds them with Find Message (iOS 26 and later) and writes `history.txt`. They fill in the past. The first balance is worked out backwards, so that everything since leads to the newest balance.
+- **An import says what it left out.** Messages with an amount that were not logged are shown after a sync and never saved. When Aside learns a new wording, `BankReader.version` goes up and the next sync reads every message again.
 - **Sync runs the old-messages shortcut again** through `shortcuts://x-callback-url`, and Shortcuts opens Aside when it is done. It looks through every bank message each time. The ones Aside has read are skipped. The shortcut is found by its name, so renaming it breaks the button.
 - **A fake message can be logged.** The text does not prove who sent it, and the setup screen says so.
 - **The wording comes from public samples** for CBE, telebirr, Awash, Dashen and Abyssinia. Other banks use the same general rules and have not been checked against real messages.

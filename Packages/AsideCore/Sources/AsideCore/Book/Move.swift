@@ -11,10 +11,13 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
         case setAside(plan: Plan.ID)
         case putBack(plan: Plan.ID)
         case purchase(plan: Plan.ID, fromSetAside: Money)
-        /// Money handed over: lent to someone, or paid back to them.
+        /// Money lent to someone.
         case loanOut(Loan.ID)
-        /// Money received: borrowed from someone, or paid back by them.
+        /// Money someone paid back.
         case loanIn(Loan.ID)
+        /// Borrowed money is not the owner's, so taking it and giving it back both leave the balance alone.
+        case borrowed(Loan.ID)
+        case repaid(Loan.ID)
         /// Brings the free balance in line with what is really there. The only kind whose amount can be negative.
         case correction
     }
@@ -32,13 +35,13 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
     public var plan: Plan.ID? {
         switch kind {
         case .setAside(let plan), .putBack(let plan), .purchase(let plan, _): plan
-        case .income, .expense, .correction, .loanOut, .loanIn: nil
+        case .income, .expense, .correction, .loanOut, .loanIn, .borrowed, .repaid: nil
         }
     }
 
     public var loan: Loan.ID? {
         switch kind {
-        case .loanOut(let loan), .loanIn(let loan): loan
+        case .loanOut(let loan), .loanIn(let loan), .borrowed(let loan), .repaid(let loan): loan
         case .income, .expense, .setAside, .putBack, .purchase, .correction: nil
         }
     }
@@ -47,6 +50,7 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
         switch kind {
         case .income, .putBack, .correction, .loanIn: amount
         case .expense, .setAside, .loanOut: -amount
+        case .borrowed, .repaid: .zero
         case .purchase(_, let fromSetAside): fromSetAside - amount
         }
     }
@@ -56,7 +60,7 @@ public struct Move: Identifiable, Codable, Hashable, Sendable {
         case .setAside: amount
         case .putBack: -amount
         case .purchase(_, let fromSetAside): -fromSetAside
-        case .income, .expense, .correction, .loanOut, .loanIn: .zero
+        case .income, .expense, .correction, .loanOut, .loanIn, .borrowed, .repaid: .zero
         }
     }
 }

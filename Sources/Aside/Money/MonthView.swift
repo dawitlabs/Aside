@@ -170,7 +170,7 @@ struct MonthView: View {
         switch move.kind {
         case .income, .expense:
             Button { editing = move } label: { MoveRow(move: move, showsPlan: true) }.buttonStyle(PressStyle()).accessibilityHint("Edit")
-        case .setAside, .putBack, .purchase, .correction, .loanOut, .loanIn: MoveRow(move: move, showsPlan: true)
+        case .setAside, .putBack, .purchase, .correction, .loanOut, .loanIn, .borrowed, .repaid: MoveRow(move: move, showsPlan: true)
         }
     }
 }
@@ -193,8 +193,10 @@ struct MoveRow: View {
         case .putBack: showsPlan ? "Back from\(plan)" : "Put back"
         case .purchase: "Bought\(plan)"
         case .correction: move.reason
-        case .loanOut: loan.map { $0.direction == .lent ? "Lent to \($0.person)" : "Paid back to \($0.person)" } ?? move.reason
-        case .loanIn: loan.map { $0.direction == .lent ? "Paid back by \($0.person)" : "Borrowed from \($0.person)" } ?? move.reason
+        case .loanOut: loan.map { "Lent to \($0.person)" } ?? move.reason
+        case .loanIn: loan.map { "Paid back by \($0.person)" } ?? move.reason
+        case .borrowed: loan.map { "Borrowed from \($0.person)" } ?? move.reason
+        case .repaid: loan.map { "Paid back to \($0.person)" } ?? move.reason
         }
     }
 
@@ -210,6 +212,7 @@ struct MoveRow: View {
         case .income, .putBack, .loanIn: "+\(model.text(move.amount))"
         case .correction: move.amount > .zero ? "+\(model.text(move.amount))" : model.text(move.amount)
         case .expense, .setAside, .purchase, .loanOut: model.text(-move.amount)
+        case .borrowed, .repaid: model.text(move.amount)
         }
     }
 }

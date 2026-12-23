@@ -165,7 +165,7 @@ public struct NoticePlanner: Sendable {
         case .expense:
             title = "\(amount) left your balance"
             body = "\(move.reason). \(left)"
-        case .correction, .loanOut, .loanIn:
+        case .correction, .loanOut, .loanIn, .borrowed, .repaid:
             return nil
         }
         return Notice(id: "move-\(move.id)", title: title, body: body, plan: move.plan, at: at)

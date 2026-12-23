@@ -304,6 +304,49 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "photo.jpg").path))
     }
 
+    @Test func borrowedMoneyThatArrivesAtTheBankIsNotIncome() throws {
+        var state = try state()
+        try state.book.add(Loan(direction: .borrowed, person: "Tom", reason: "", day: nil, createdOn: today), of: entry(500))
+        #expect(state.book.balances.free == cash(10_000))
+        let text = "Dear Lily your Account 1*****4321 has been credited with ETB 500.00 from Tom Rivers. Your Current Balance is ETB 10,500.00. Thank you for Banking with CBE!"
+        #expect(state.take([text], today: today, at: now).isEmpty)
+        #expect(state.book.balances.free == cash(10_500))
+    }
+
+    @Test func aMerchantCodeIsNotALoginCode() throws {
+        let text = "Dear Lily You have paid ETB 90.00 to Green Fuel Station, merchant code 123456. Your current balance is ETB 910.00. telebirr"
+        guard case .moved(let message) = BankReader.read(text, today: today) else { Issue.record("Nothing read"); return }
+        #expect(message.amount == cash(90) && message.balance == cash(910))
+    }
+
+    @Test func tellsWhatWasNotLogged() throws {
+        var state = try state()
+        let advert = IncomingMessage(text: "Win up to ETB 100,000 in the lottery!", day: day(2026, 3, 2))
+        let old = [
+            advert, IncomingMessage(text: paid("300.00", balance: "1,700.00"), day: day(2026, 5, 9)),
+            IncomingMessage(text: "Your OTP is 482913. ETB 500.00 transfer.", day: day(2026, 6, 1)), IncomingMessage(text: "2026-06-02T10:00:00"),
+        ]
+        for made in [1, 0] {
+            let result = state.bringIn(old, today: today, at: now)
+            #expect(result.made.count == made && result.messages == 3 && result.skipped == [advert])
+            #expect(result.first == day(2026, 3, 2) && result.last == day(2026, 6, 1))
+        }
+    }
+
+    /// Someone who synced with the older reader: one payment was dropped, and the account had no number yet.
+    @Test func readsOldMessagesAgainAfterLearningMore() throws {
+        var state = try state()
+        func credit(_ account: String, _ balance: String) -> String { "Dear Lily, your account\(account) was credited with ETB 5.00 from Tom Rivers. Available Balance: ETB \(balance). Awash Bank" }
+        let known = [credit("", "105.00"), credit(" 1*****345", "110.00")].map { IncomingMessage(text: $0, day: day(2026, 5, 9)) }
+        let dropped = IncomingMessage(text: "Dear Lily You have paid ETB 90.00 to Green Fuel Station, merchant code 123456. Your current balance is ETB 910.00. telebirr", day: day(2026, 5, 10))
+        #expect(state.bringIn(known, today: today, at: now).made.count == 2)
+        state.bankLog?.readBy = nil
+        state.bankLog?.seen.insert(AppState.mark(dropped.text))
+        #expect(state.bringIn(known + [dropped], today: today, at: now).made.map(\.reason) == ["Green Fuel Station"])
+        #expect(state.bringIn(known + [dropped], today: today, at: now).made.isEmpty)
+        #expect(state.book.balances.free == state.banks.total)
+    }
+
     @Test func survivesSaving() throws {
         var state = try state()
         state.take([paid("500.00", balance: "9,500.00")], today: today, at: now)

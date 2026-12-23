@@ -33,8 +33,8 @@ final class AppModel {
     @ObservationIgnored private let inbox: BankInbox
     @ObservationIgnored private var readFiles: [URL] = []
     private(set) var isReadingBank = false
-    /// How many messages the last sync brought, and how many entries they made. Nil until there was one.
-    private(set) var lastSync: (messages: Int, entries: Int)?
+    /// Nil until there was one since the app opened.
+    private(set) var lastSync: BankImport?
     private(set) var couldNotSync = false
 
     /// `shared` is the only folder other apps can see.
@@ -122,7 +122,7 @@ final class AppModel {
             try? await inbox.open()
             return
         }
-        var next = state, seen: AppState, new: [Move] = [], old: [Move] = []
+        var next = state, seen: AppState, new: [Move] = [], old: BankImport?
         // Thousands of old messages take a while. If something was changed meanwhile, start again from that.
         repeat {
             seen = state
@@ -133,10 +133,8 @@ final class AppModel {
         save()
         plan()
         new.forEach(warnAboutLimit)
-        if drops.contains(where: \.isHistory) {
-            let messages = drops.filter(\.isHistory).flatMap { IncomingMessage.all(in: $0.text, today: today) }
-            // One without a day is only a header, with nothing written under it.
-            lastSync = (messages.count { $0.day != nil }, old.count)
+        if let old {
+            lastSync = old
             couldNotSync = false
             feel.settle()
         }
@@ -159,13 +157,13 @@ final class AppModel {
     }
 
     @concurrent
-    private nonisolated static func reading(_ drops: [BankInbox.Drop], into state: AppState, today: LocalDay) async -> (AppState, [Move], [Move]) {
+    private nonisolated static func reading(_ drops: [BankInbox.Drop], into state: AppState, today: LocalDay) async -> (AppState, [Move], BankImport?) {
         var next = state
-        let split = [false, true].map { isHistory in
-            let messages = drops.filter { $0.isHistory == isHistory }.flatMap { IncomingMessage.all(in: $0.text, today: today) }
-            return next.take(messages, areHistory: isHistory, today: today, at: .now)
-        }
-        return (next, split[0], split[1])
+        let old = drops.filter(\.isHistory), new = drops.filter { !$0.isHistory }
+        let made = next.take(new.flatMap { IncomingMessage.all(in: $0.text, today: today) }, today: today, at: .now)
+        guard !old.isEmpty else { return (next, made, nil) }
+        let result = next.bringIn(old.flatMap { IncomingMessage.all(in: $0.text, today: today) }, today: today, at: .now)
+        return (next, made, result)
     }
 
     @discardableResult

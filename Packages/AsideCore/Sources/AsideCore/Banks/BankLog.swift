@@ -27,10 +27,22 @@ public struct BankLog: Codable, Equatable, Sendable {
     public internal(set) var accounts: [BankAccount] = []
     var seen: Set<String> = []
     var logged: [Logged] = []
+    /// Which reader went through the old messages last.
+    var readBy: Int?
     /// The day the owner started. What the banks wrote before it is history.
     var startedOn: LocalDay?
 
     public var total: Money { accounts.map(\.balance).total() }
+}
+
+/// What came of bringing in old messages.
+public struct BankImport: Equatable, Sendable {
+    public internal(set) var made: [Move] = []
+    public internal(set) var messages = 0
+    public internal(set) var first: LocalDay?
+    public internal(set) var last: LocalDay?
+    /// They name an amount, but Aside saw no money move. Never saved, because they are private messages.
+    public internal(set) var skipped: [IncomingMessage] = []
 }
 
 extension AppState {
@@ -40,7 +52,22 @@ extension AppState {
     /// What happened before the owner started only fills in the past. Returns the moves it made.
     @discardableResult
     public mutating func take(_ messages: [IncomingMessage], areHistory: Bool = false, today: LocalDay, at now: Date) -> [Move] {
+        var skipped: [IncomingMessage] = []
+        return take(messages, areHistory: areHistory, today: today, at: now, skipped: &skipped)
+    }
+
+    public mutating func bringIn(_ old: [IncomingMessage], today: LocalDay, at now: Date) -> BankImport {
+        // One without a day is only a header, with nothing written under it.
+        let days = old.compactMap(\.day)
+        var result = BankImport(messages: days.count, first: days.min(), last: days.max())
+        result.made = take(old, areHistory: true, today: today, at: now, skipped: &result.skipped)
+        return result
+    }
+
+    private mutating func take(_ messages: [IncomingMessage], areHistory: Bool, today: LocalDay, at now: Date, skipped: inout [IncomingMessage]) -> [Move] {
         var log = banks
+        let readsAgain = areHistory && (log.readBy ?? 1) < BankReader.version
+        if areHistory { log.readBy = BankReader.version }
         var made: [Move] = []
         let startedOn = log.startedOn ?? book.moves.first?.day ?? today
         log.startedOn = startedOn
@@ -52,18 +79,23 @@ extension AppState {
         if areHistory { for index in known.indices { log.accounts[index].day = LocalDay(year: 1, month: 1, day: 1) } }
         for incoming in areHistory ? messages.sorted(by: { ($0.day ?? today) < ($1.day ?? today) }) : messages {
             let mark = Self.mark(incoming.text)
-            guard !log.seen.contains(mark) else { continue }
+            let wasSeen = log.seen.contains(mark)
+            guard !wasSeen || readsAgain else { continue }
             log.seen.insert(mark)
             switch BankReader.read(incoming.text, today: incoming.day ?? today) {
-            case .nothing: break
+            case .nothing:
+                // Read again next time, by a reader that may know more.
+                log.seen.remove(mark)
+                if areHistory, BankReader.namesAnAmount(incoming.text) { skipped.append(incoming) }
             case .balanceOnly(var message):
                 message.day = Self.day(of: message, in: incoming)
                 log.settleAccount(of: &message)
                 log.note(message, on: today)
             case .moved(var message):
                 message.day = Self.day(of: message, in: incoming)
+                let written = message
                 log.settleAccount(of: &message)
-                let isRepeat = log.isRepeat(message)
+                let isRepeat = log.isRepeat(message, orAs: wasSeen ? written : nil)
                 log.settleAmount(of: &message)
                 log.note(message, on: today)
                 guard !isRepeat else { continue }
@@ -157,8 +189,8 @@ extension AppState {
         book.moves.last { move in
             guard move.amount == message.amount || move.amount == message.plain else { return false }
             let isSameWay = switch move.kind {
-            case .income, .loanIn: message.direction == .moneyIn
-            case .expense, .purchase, .loanOut: message.direction == .moneyOut
+            case .income, .loanIn, .borrowed: message.direction == .moneyIn
+            case .expense, .purchase, .loanOut, .repaid: message.direction == .moneyOut
             case .setAside, .putBack, .correction: false
             }
             return isSameWay && abs(move.day.days(until: day)) <= (move.schedule == nil ? 1 : 4) && !log.logged.contains { $0.move == move.id }
@@ -184,22 +216,31 @@ extension AppState {
     }
 
     /// The same on every launch, unlike Swift's own hash.
-    fileprivate static func mark(_ text: String) -> String {
+    static func mark(_ text: String) -> String {
         let plain = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(plain.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }, radix: 16)
     }
 }
 
 extension BankLog {
-    /// Banks sometimes send two messages about one payment.
-    fileprivate mutating func isRepeat(_ message: BankMessage) -> Bool {
-        let way = message.direction?.rawValue ?? ""
-        let marks = [
-            message.balance.map { "\(message.account)|\(way)|\(message.plain.minor)|\($0.minor)" },
-            message.reference.map { "\($0)|\(way)|\(message.account)" },
-        ].compactMap(\.self).map(AppState.mark)
+    /// Banks sometimes send two messages about one payment. `written` is a message that was read before, as it named its account.
+    fileprivate mutating func isRepeat(_ message: BankMessage, orAs written: BankMessage?) -> Bool {
+        let marks = marks(of: message, under: message.account)
         defer { seen.formUnion(marks) }
-        return marks.contains(where: seen.contains)
+        if marks.contains(where: seen.contains) { return true }
+        guard let written else { return false }
+        // The account may have had a shorter name back then.
+        let names = [written.account, BankAccount.name(message.bank ?? "Bank", nil)]
+        return names.contains { self.marks(of: message, under: $0).contains(where: seen.contains) }
+            || logged.contains { $0.direction == message.direction && $0.plain == message.plain && $0.day == message.day }
+    }
+
+    private func marks(of message: BankMessage, under account: String) -> [String] {
+        let way = message.direction?.rawValue ?? ""
+        return [
+            message.balance.map { "\(account)|\(way)|\(message.plain.minor)|\($0.minor)" },
+            message.reference.map { "\($0)|\(way)|\(account)" },
+        ].compactMap(\.self).map(AppState.mark)
     }
 
     /// Banks shorten an account number in more than one way, and sometimes leave it out.
