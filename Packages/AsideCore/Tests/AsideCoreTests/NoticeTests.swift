@@ -23,7 +23,7 @@ import Testing
         var book = try book(free: 60, plan)
         try book.add(Schedule(kind: .topUp(plan: plan.id), amount: cash(25), reason: "", cadence: .weekly, start: today))
         let notices = planner.upcoming(book, after: morning)
-        #expect(notices.prefix(3).map(\.body) == [
+        #expect(notices.filter { !$0.id.hasPrefix("ask") }.prefix(3).map(\.body) == [
             "Set aside for Running shoes. $35 is free.",
             "Set aside for Running shoes. $10 is free.",
             "$25 was due, but only $10 is free.",
@@ -37,7 +37,7 @@ import Testing
         var book = try book(free: 500, plan)
         try book.setAside(entry(40), for: plan.id)
         let notices = planner.upcoming(book, after: morning)
-        #expect(notices.map(\.title) == ["Running shoes is tomorrow", "Running shoes is today"])
+        #expect(notices.map(\.title) == ["Still want Running shoes?", "Running shoes is tomorrow", "Running shoes is today"])
         #expect(notices.last?.body == "$40 of $100 is set aside. Buy it, or put the money back.")
         #expect(notices.last?.at == day(2027, 2, 1).date(hour: 9, in: utc))
     }

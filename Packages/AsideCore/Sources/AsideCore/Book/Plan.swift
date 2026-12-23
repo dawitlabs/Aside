@@ -22,6 +22,8 @@ public struct Plan: Identifiable, Codable, Hashable, Sendable {
     public var photos: [Photo]
     public let createdOn: LocalDay
     public internal(set) var status: Status
+    /// When its owner last said they still want it.
+    public internal(set) var keptOn: LocalDay?
 
     public init(
         id: UUID = UUID(), name: String, price: Money, reason: String,
@@ -38,4 +40,7 @@ public struct Plan: Identifiable, Codable, Hashable, Sendable {
     }
 
     public var isOpen: Bool { status == .open }
+
+    /// The day to ask whether it is still wanted: after a week, then every 30 days.
+    public var askAgainOn: LocalDay { keptOn?.adding(days: 30) ?? createdOn.adding(days: 7) }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 public struct AppState: Codable, Equatable, Sendable {
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public private(set) var version = currentVersion
     public var book: Book
@@ -10,6 +10,16 @@ public struct AppState: Codable, Equatable, Sendable {
     public var hasStarted = false
     /// The last currency used besides the book's own.
     public var otherCurrency: Currency?
+    public var asksForFace: Bool?
+    /// The salary that was already shared out, or skipped.
+    public var sharedSalary: Move.ID?
 
     public init(book: Book) { self.book = book }
+
+    /// Marks an older save as this version, so an older app refuses it instead of dropping what it does not know.
+    func upgraded() -> AppState {
+        var next = self
+        next.version = Self.currentVersion
+        return next
+    }
 }

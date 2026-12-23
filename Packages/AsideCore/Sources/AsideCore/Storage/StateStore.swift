@@ -63,7 +63,7 @@ public actor StateStore {
         if let header = try? decoder.decode(Header.self, from: data), header.version > AppState.currentVersion {
             throw StateStoreProblem.madeByNewerVersion(header.version)
         }
-        return try? decoder.decode(AppState.self, from: data)
+        return try? decoder.decode(AppState.self, from: data).upgraded()
     }
 
     private func keepDamagedFile() throws {

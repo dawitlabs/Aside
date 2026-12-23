@@ -8,6 +8,8 @@ public enum BookProblem: Error, Equatable, Sendable {
     case moreThanSetAside(Money)
     case moveMissing, moveIsFixed
     case scheduleMissing
+    case loanMissing
+    case moreThanOwed(Money)
     case currencyInUse
 }
 
@@ -32,6 +34,9 @@ public struct Book: Codable, Equatable, Sendable {
     public private(set) var plans: [Plan] = []
     public private(set) var schedules: [Schedule] = []
     private var salaryID: Schedule.ID?
+    // Optional, because books saved by the first version have neither.
+    private var savedLoans: [Loan]?
+    private var savedLimits: [Category: Money]?
 
     public init(currency: Currency) { self.currency = currency }
 
@@ -40,6 +45,11 @@ public struct Book: Codable, Equatable, Sendable {
         for move in moves { balances.apply(move) }
         return balances
     }
+
+    public var loans: [Loan] { savedLoans ?? [] }
+    public var limits: [Category: Money] { savedLimits ?? [:] }
+
+    public func loan(_ id: Loan.ID) -> Loan? { loans.first { $0.id == id } }
 
     public func plan(_ id: Plan.ID) -> Plan? { plans.first { $0.id == id } }
 
@@ -147,6 +157,60 @@ public struct Book: Codable, Equatable, Sendable {
         }
         close(index, as: .letGo(day))
         return move
+    }
+
+    /// Sets aside for several plans at once, or for none if one of them is refused.
+    @discardableResult
+    public mutating func share(_ parts: [SplitPart], day: LocalDay, at: Date) throws(BookProblem) -> [Move] {
+        var next = self
+        var made: [Move] = []
+        for part in parts where part.amount > .zero {
+            made.append(try next.setAside(Entry(part.amount, reason: "", day: day, at: at), for: part.plan))
+        }
+        self = next
+        return made
+    }
+
+    public mutating func keep(_ id: Plan.ID, on day: LocalDay) throws(BookProblem) {
+        plans[try openPlan(id)].keptOn = day
+    }
+
+    public mutating func setLimit(_ limit: Money?, for category: Category) {
+        var next = limits
+        next[category] = limit.flatMap { $0 > .zero ? $0 : nil }
+        savedLimits = next
+    }
+
+    @discardableResult
+    public mutating func add(_ loan: Loan, of entry: Entry) throws(BookProblem) -> Move {
+        let person = try Self.filled(loan.person, or: .nameMissing)
+        let entry = try checked(entry, otherwise: loan.reason.isEmpty ? person : loan.reason)
+        savedLoans = loans + [Loan(id: loan.id, direction: loan.direction, person: person, reason: loan.reason, day: loan.day, createdOn: loan.createdOn)]
+        return record(loan.direction == .lent ? .loanOut(loan.id) : .loanIn(loan.id), entry)
+    }
+
+    @discardableResult
+    public mutating func payBack(_ entry: Entry, for id: Loan.ID) throws(BookProblem) -> Move {
+        guard let loan = loan(id) else { throw .loanMissing }
+        let entry = try checked(entry, otherwise: loan.reason.isEmpty ? loan.person : loan.reason)
+        let left = left(of: loan)
+        guard entry.amount <= left else { throw .moreThanOwed(left) }
+        return record(loan.direction == .lent ? .loanIn(id) : .loanOut(id), entry)
+    }
+
+    /// Closes a loan that will not be paid back. The balance stays as it is.
+    public mutating func forgive(_ id: Loan.ID) throws(BookProblem) {
+        var next = loans
+        guard let index = next.firstIndex(where: { $0.id == id }) else { throw .loanMissing }
+        next[index].isForgiven = true
+        savedLoans = next
+    }
+
+    /// Takes a loan out as if it never happened.
+    public mutating func removeLoan(_ id: Loan.ID) throws(BookProblem) {
+        guard loan(id) != nil else { throw .loanMissing }
+        savedLoans = loans.filter { $0.id != id }
+        moves.removeAll { $0.loan == id }
     }
 
     public mutating func add(_ schedule: Schedule) throws(BookProblem) {
@@ -270,7 +334,7 @@ public struct Book: Codable, Equatable, Sendable {
         guard let index = moves.firstIndex(where: { $0.id == id }) else { throw .moveMissing }
         switch moves[index].kind {
         case .income, .expense: return index
-        case .correction, .setAside, .putBack, .purchase: throw .moveIsFixed
+        case .correction, .setAside, .putBack, .purchase, .loanOut, .loanIn: throw .moveIsFixed
         }
     }
 

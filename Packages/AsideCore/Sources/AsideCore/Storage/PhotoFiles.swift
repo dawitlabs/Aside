@@ -18,6 +18,23 @@ public actor PhotoFiles {
         return photo
     }
 
+    /// The files that exist for these photos.
+    public func files(for photos: Set<Photo>) -> [URL] {
+        photos.flatMap { [url(for: $0), cutoutURL(for: $0)] }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Takes in photos unpacked from a backup. Ones that are already here stay.
+    public func takeIn(_ folder: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        for file in try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            let target = directory.appending(path: file.lastPathComponent)
+            if !manager.fileExists(atPath: target.path) { try manager.moveItem(at: file, to: target) }
+        }
+    }
+
     /// Deletes photos nothing refers to. Recent ones stay, because a form that is still open may be using them.
     public func sweep(keeping used: Set<Photo>, olderThan cutoff: Date) throws {
         let manager = FileManager.default

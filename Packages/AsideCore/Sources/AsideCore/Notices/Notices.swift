@@ -58,7 +58,7 @@ public struct NoticePlanner: Sendable {
                 let made = notice(for: result, in: future, free: future.balances.free, at: at)
                 if let made { notices.append(made) }
             }
-            if at > now { notices += reminders(on: day, in: future, at: at) }
+            if at > now { notices += reminders(on: day, in: future, at: at) + loanReminders(on: day, in: future, at: at) + recap(on: day, in: future, at: at) }
             day = day.adding(days: 1)
         }
         return Array(notices.prefix(Self.most))
@@ -67,8 +67,12 @@ public struct NoticePlanner: Sendable {
     private func reminders(on day: LocalDay, in book: Book, at: Date) -> [Notice] {
         let balances = book.balances
         return book.plans.filter(\.isOpen).compactMap { plan in
-            guard let due = plan.day else { return nil }
             let held = balances.setAside(for: plan.id)
+            let isBuyingSoon = plan.day.map { day.days(until: $0) <= 1 } ?? false
+            if day == plan.askAgainOn, !isBuyingSoon {
+                return Notice(id: "ask-\(plan.id)", title: "Still want \(plan.name)?", body: "You said: \(plan.reason)", plan: plan.id, at: at)
+            }
+            guard let due = plan.day else { return nil }
             let isReady = held >= plan.price
             let amounts = "\(format.string(held)) of \(format.string(plan.price)) is set aside."
             switch day.days(until: due) {
@@ -82,6 +86,44 @@ public struct NoticePlanner: Sendable {
                 return nil
             }
         }
+    }
+
+    private func loanReminders(on day: LocalDay, in book: Book, at: Date) -> [Notice] {
+        book.loans.filter { $0.day == day && book.left(of: $0) > .zero }.map { loan in
+            let left = format.string(book.left(of: loan))
+            let title = loan.direction == .lent ? "\(loan.person) owes you \(left)" : "You owe \(loan.person) \(left)"
+            return Notice(id: "loan-\(loan.id)", title: title, body: "It should be paid back today.", plan: nil, at: at)
+        }
+    }
+
+    private func recap(on day: LocalDay, in book: Book, at: Date) -> [Notice] {
+        guard day.day == 1, let recap = book.recap(ofMonthWith: day.adding(days: -1)), recap.spent > .zero else { return [] }
+        let title = "Last month in Aside"
+        return [Notice(id: "recap-\(recap.first.year)-\(recap.first.month)", title: title, body: "See what you spent, set aside and bought.", plan: nil, at: at)]
+    }
+
+    /// Speaks up only when this expense crosses a line, so later ones do not repeat it.
+    public func limitCrossed(by move: Move, in book: Book, named name: String) -> Notice? {
+        guard settings.isOn, case .expense(let category) = move.kind, let after = book.limitStatus(category, in: move.day) else { return nil }
+        let before = LimitStatus(limit: after.limit, spent: after.spent - move.amount)
+        let id = "limit-\(category.rawValue)"
+        if after.isOver, !before.isOver {
+            return Notice(id: id, title: "Over your limit for \(name)", body: "\(format.string(after.spent)) of \(format.string(after.limit)) spent this month.", plan: nil, at: nil)
+        }
+        if after.isNear, !before.isNear {
+            return Notice(id: id, title: "Close to your limit for \(name)", body: "\(format.string(after.left)) left this month.", plan: nil, at: nil)
+        }
+        return nil
+    }
+
+    public func shared(_ moves: [Move], in book: Book) -> Notice? {
+        guard settings.isOn, let first = moves.first else { return nil }
+        guard moves.count > 1 else { return now(first, in: book) }
+        let total = format.string(moves.map(\.amount).total())
+        return Notice(
+            id: "share-\(first.id)", title: "\(total) left your balance",
+            body: "Set aside for \(moves.count) things. \(format.string(book.balances.free)) is free.", plan: nil, at: nil
+        )
     }
 
     private func notice(for result: Book.RunResult, in book: Book, free: Money, at: Date?) -> Notice? {
@@ -123,7 +165,7 @@ public struct NoticePlanner: Sendable {
         case .expense:
             title = "\(amount) left your balance"
             body = "\(move.reason). \(left)"
-        case .correction:
+        case .correction, .loanOut, .loanIn:
             return nil
         }
         return Notice(id: "move-\(move.id)", title: title, body: body, plan: move.plan, at: at)

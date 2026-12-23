@@ -11,6 +11,8 @@ public struct LocalDay: Codable, Hashable, Comparable, Sendable {
         self.day = day
     }
 
+    static let distantFuture = LocalDay(year: 9999, month: 12, day: 31)
+
     public init(_ date: Date, in calendar: Calendar) {
         let parts = Self.gregorian(calendar.timeZone).dateComponents([.year, .month, .day], from: date)
         self.init(year: parts.year ?? 0, month: parts.month ?? 1, day: parts.day ?? 1)
