@@ -46,7 +46,7 @@
 
 - **iPhone apps can't read messages**, so a Shortcuts automation writes each one to `Bank messages/messages.txt` in Aside's own folder in Files. That is the only folder other apps can see. The money itself is stored somewhere private.
 - **A file and not a Shortcuts action**, because App Intents need a metadata tool from Xcode that was not found for Linux.
-- **The shortcut is shared with an iCloud link**, which the setup screen opens. It asks each person for the folder. On iOS 27 it also brings its two message triggers, ETB and ብር. Older versions of iOS drop them, so people there make the automation themselves. A change to the shortcut needs a new link.
+- **The shortcut is shared with an iCloud link**, which the setup screen opens. It does not ask for the folder, because on iOS 27.0 the Add Shortcut button does nothing when a shortcut asks for one. The link remembers the folder instead, and the setup screen says to check it. On iOS 27 it also brings its two message triggers, ETB and ብር. Older versions of iOS drop them, so people there make the automation themselves. A change to the shortcut needs a new link.
 - **Every message is logged without asking.** This was asked for on 23 December 2026. A message needs a balance or a reference to count, so adverts, codes and failed payments are left out.
 - **Nothing is counted twice.** A repeated message, an entry typed by hand for the same amount within a day, and the scheduled salary are all recognised.
 - **Money moved between your own accounts cancels out**, if one message names the other account. Only the fee stays.

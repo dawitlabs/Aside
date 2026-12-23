@@ -92,15 +92,15 @@ struct BankGuide: View {
 
     private var link: URL? {
         switch kind {
-        case .new: URL(string: "https://www.icloud.com/shortcuts/d1ce20ee7acd4d91bb79bda1436f25ea")
-        case .old: URL(string: "https://www.icloud.com/shortcuts/6e8f7c124abe4e61a4e49a44ec8be913")
+        case .new: URL(string: "https://www.icloud.com/shortcuts/ece605d213dc4122be97495788b02229")
+        case .old: URL(string: "https://www.icloud.com/shortcuts/31fffbfcea9d4a4580defd89923167bb")
         }
     }
 
     private var steps: [(title: String, text: String)] {
         let start = [
             ("Get the shortcut", "Tap the button below, then add the shortcut in Apple’s Shortcuts app."),
-            ("Choose the folder", "When it asks, choose On My iPhone, then Aside, then Bank messages."),
+            ("Check the folder", "Open the shortcut in Shortcuts. Its last step should save to Bank messages. If it doesn’t, tap the folder there and choose On My iPhone, then Aside, then Bank messages."),
         ]
         if kind == .old {
             return start + [("Run it once", "Tap Aside Old Messages in Shortcuts and allow what it asks for. Many messages can take a while. Then open Aside again.")]
