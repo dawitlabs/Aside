@@ -7,6 +7,13 @@ final class Feel {
 
     private static let shortestGap = Duration.milliseconds(28)
 
+    /// Starting the engine takes a moment, which would make the first tick late.
+    func warmUp() {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        engine = engine ?? (try? makeEngine())
+        try? engine?.start()
+    }
+
     /// `level` goes from 0 to 1. Ticks grow firmer as something fills up.
     func tick(level: Double = 0.3) {
         let now = ContinuousClock.now

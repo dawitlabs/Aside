@@ -22,6 +22,7 @@ struct RootView: View {
         .tint(Color.ink)
         .font(.body17)
         .task { await model.load() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.wake() }
         .onChange(of: phase) { _, phase in if phase == .active { model.wake() } }
         .alert("Check your money", isPresented: $model.recoveryMessage.isPresent) {} message: { Text(model.recoveryMessage ?? "") }
     }

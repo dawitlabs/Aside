@@ -215,6 +215,7 @@ extension View {
 
     func screenLook() -> some View {
         self.font(.body17)
+            .foregroundStyle(Color.ink)
             .background(Color.ground.ignoresSafeArea())
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)

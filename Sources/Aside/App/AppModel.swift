@@ -65,6 +65,7 @@ final class AppModel {
     /// Runs whatever fell due while the app was closed.
     func wake() {
         guard launch == .ready else { return }
+        feel.warmUp()
         today = LocalDay(.now, in: .current)
         var next = state
         let results = next.book.run(through: today, at: .now)
