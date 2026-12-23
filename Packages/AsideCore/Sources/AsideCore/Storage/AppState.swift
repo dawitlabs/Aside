@@ -13,6 +13,7 @@ public struct AppState: Codable, Equatable, Sendable {
     public var asksForFace: Bool?
     /// The salary that was already shared out, or skipped.
     public var sharedSalary: Move.ID?
+    var bankLog: BankLog?
 
     public init(book: Book) { self.book = book }
 

@@ -242,6 +242,20 @@ public struct Book: Codable, Equatable, Sendable {
         salaryID = salary.id
     }
 
+    /// The bank says the salary has arrived. It takes the place of this month's scheduled one, before or after its day.
+    public mutating func receiveSalary(_ entry: Entry) throws(BookProblem) -> Move {
+        let entry = try checked(entry)
+        guard let salary, let index = schedules.firstIndex(where: { $0.id == salary.id }) else { return record(.income, entry) }
+        let nearby = 7
+        if let logged = moves.lastIndex(where: { $0.schedule == salary.id && abs($0.day.days(until: entry.day)) <= nearby }) {
+            moves[logged].amount = entry.amount
+            return moves[logged]
+        }
+        guard let next = salary.nextDay, (0...nearby).contains(entry.day.days(until: next)) else { return record(.income, entry) }
+        schedules[index].runs += 1
+        return record(.income, entry, by: salary.id)
+    }
+
     public mutating func pause(_ id: Schedule.ID) throws(BookProblem) {
         schedules[try schedule(id)].isPaused = true
     }

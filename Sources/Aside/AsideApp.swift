@@ -18,6 +18,6 @@ struct AsideApp: App {
         #if DEBUG
         if let staged = ScreenCheck.model() { return staged }
         #endif
-        return AppModel(folder: .applicationSupportDirectory.appending(path: "Aside", directoryHint: .isDirectory))
+        return AppModel(folder: .applicationSupportDirectory.appending(path: "Aside", directoryHint: .isDirectory), shared: .documentsDirectory)
     }
 }

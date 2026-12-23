@@ -42,6 +42,7 @@ struct RootView: View {
                     case .bought: BoughtView()
                     case .converter: ConverterView()
                     case .loans: LoansView()
+                    case .bank: BankView()
                     }
                 }
         }

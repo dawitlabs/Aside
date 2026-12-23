@@ -22,6 +22,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Settings").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
                 Button { setsSalary = true } label: { FactRow("Salary", note: salaryNote, value: model.book.salary.map { model.text($0.amount) } ?? "Set") }
+                if model.readsBank { NavigationLink(value: Route.bank) { FactRow("Bank messages", note: "Logs what your bank texts you", value: model.state.banks.accounts.isEmpty ? "Set up" : "Open") } }
                 Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } }))
                     .tint(Color(uiColor: .systemGreen))
                     .frame(minHeight: 52)

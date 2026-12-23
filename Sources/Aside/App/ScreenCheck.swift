@@ -16,7 +16,8 @@ enum ScreenCheck {
 
     static func model() -> AppModel? {
         guard let screen = asked.first else { return nil }
-        let model = AppModel(folder: .temporaryDirectory.appending(path: "screen-check-\(UUID().uuidString)", directoryHint: .isDirectory))
+        let folder = URL.temporaryDirectory.appending(path: "screen-check-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let model = AppModel(folder: folder, shared: folder.appending(path: "Shared", directoryHint: .isDirectory))
         guard screen != "start" else { return model }
         Task {
             while model.launch == .loading { try? await Task.sleep(for: .milliseconds(40)) }
@@ -30,6 +31,9 @@ enum ScreenCheck {
             case "month": model.path = [.month]
             case "settings": model.path = [.settings]
             case "loans": model.path = [.loans]
+            case "bank":
+                if sheet != "new" { model.take(bankMessages) }
+                model.path = [.bank]
             case "convert": model.path = [.converter]
             case "bought": model.path = [.bought]
             default: break
@@ -37,6 +41,12 @@ enum ScreenCheck {
         }
         return model
     }
+
+    private static let bankMessages = [
+        "Dear Lily your Account 1*****4321 has been debited with ETB 1,250.00 to Corner Coffee House. Your Current Balance is ETB 28,430.55. Thank you for Banking with CBE!",
+        "Dear Lily You have transferred ETB 250.00 to Anna Field (2519****0000). Your transaction number is DBB2BBBB2B. The service fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26. Your current E-Money Account balance is ETB 1,468.16. Thank you for using telebirr",
+        "Dear Customer, your account 12****345 has been credited with ETB 3,500.00 from Tom Rivers. Ref: 2700311B1B. Available balance: ETB 7,710.00. -Bank of Abyssinia",
+    ].map { IncomingMessage(text: $0) }
 
     private static func fill(_ model: AppModel) async {
         let today = model.today

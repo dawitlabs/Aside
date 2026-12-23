@@ -4,7 +4,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case thing(Plan.ID)
-    case month, settings, bought, converter, loans
+    case month, settings, bought, converter, loans, bank
 }
 
 @Observable
@@ -30,8 +30,13 @@ final class AppModel {
     @ObservationIgnored private let notifier = Notifier()
     @ObservationIgnored private var pendingSave: AppState?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private let inbox: BankInbox
+    @ObservationIgnored private var readFiles: [URL] = []
+    @ObservationIgnored private var isReadingBank = false
 
-    init(folder: URL) {
+    /// `shared` is the only folder other apps can see.
+    init(folder: URL, shared: URL) {
+        inbox = BankInbox(folder: shared.appending(path: "Bank messages", directoryHint: .isDirectory), taken: folder.appending(path: "Bank messages", directoryHint: .isDirectory))
         store = StateStore(directory: folder, currency: .birr)
         shelf = PhotoShelf(files: PhotoFiles(directory: folder.appending(path: "Photos", directoryHint: .isDirectory)))
         exchange = Exchange(file: folder.appending(path: "rates.json"))
@@ -99,6 +104,42 @@ final class AppModel {
             notifier.show(planner.now(results, in: book, at: .now), pictures: picture)
         }
         plan()
+        Task { await readBank() }
+    }
+
+    var readsBank: Bool { book.currency == .birr }
+
+    private func readBank() async {
+        guard !isReadingBank else { return }
+        isReadingBank = true
+        defer { isReadingBank = false }
+        guard state.hasStarted, readsBank, let drops = try? await inbox.collect(), !drops.isEmpty else {
+            try? await inbox.open()
+            return
+        }
+        readFiles = drops.map(\.file)
+        take(drops.flatMap { IncomingMessage.all(in: $0.text, today: today) })
+    }
+
+    @discardableResult
+    func take(_ messages: [IncomingMessage]) -> [Move] {
+        let made = state.take(messages, today: today, at: .now)
+        save()
+        plan()
+        made.forEach(warnAboutLimit)
+        return made
+    }
+
+    func matchBanks() -> BookProblem? {
+        do throws(BookProblem) { try state.matchBanks(reason: "Matched with the bank", today: today, at: .now) } catch { return error }
+        save()
+        plan()
+        return nil
+    }
+
+    func forgetAccount(_ id: BankAccount.ID) {
+        state.forgetAccount(id)
+        save()
     }
 
     @discardableResult
@@ -195,6 +236,7 @@ final class AppModel {
         change { book throws(BookProblem) in _ = try book.correctFree(to: entry(amount, reason: "What I had at the start")) }
         state.hasStarted = true
         save()
+        Task { try? await inbox.open() }
     }
 
     func updateNotices(_ edit: (inout NoticeSettings) -> Void) {
@@ -227,9 +269,12 @@ final class AppModel {
         saving = Task {
             while let next = pendingSave {
                 pendingSave = nil
+                let done = readFiles
                 do {
                     try await store.save(next)
                     couldNotSave = false
+                    readFiles.removeAll(where: done.contains)
+                    await inbox.clear(done)
                 } catch {
                     if pendingSave == nil { pendingSave = next }
                     couldNotSave = true

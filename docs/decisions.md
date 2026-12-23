@@ -41,3 +41,14 @@
 - **The lock covers the app in its own window**, because sheets sit above the main screen. It accepts the passcode too. A phone without a passcode stays open, or its owner would be locked out for good. Notifications still show amounts.
 - **A backup is one file that is not encrypted**, and the app says so. Photo names inside it are checked before anything is written.
 - **Saves are version 2.** An older app refuses them instead of dropping loans and limits.
+
+## Bank messages
+
+- **iPhone apps can't read messages**, so a Shortcuts automation writes each one to `Bank messages/messages.txt` in Aside's own folder in Files. That is the only folder other apps can see. The money itself is stored somewhere private.
+- **A file and not a Shortcuts action**, because App Intents need a metadata tool from Xcode that was not found for Linux.
+- **Every message is logged without asking.** This was asked for on 23 December 2026. A message needs a balance or a reference to count, so adverts, codes and failed payments are left out.
+- **Nothing is counted twice.** A repeated message, an entry typed by hand for the same amount within a day, and the scheduled salary are all recognised.
+- **Money moved between your own accounts cancels out**, if one message names the other account. Only the fee stays.
+- **Messages from before the first entry are left out**, because that money is already in the balance someone typed.
+- **A fake message can be logged.** The text does not prove who sent it, and the setup screen says so.
+- **The wording comes from public samples** for CBE, telebirr, Awash, Dashen and Abyssinia. Other banks use the same general rules and have not been checked against real messages.
