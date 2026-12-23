@@ -39,6 +39,7 @@ struct RootView: View {
                     switch route {
                     case .thing(let id): ThingView(id: id).zooms(from: id, in: zoom)
                     case .month: MonthView()
+                    case .graphs: GraphsView()
                     case .settings: SettingsView()
                     case .bought: BoughtView()
                     case .converter: ConverterView()

@@ -5,6 +5,8 @@ extension Color {
     static let ground = Color(light: 0xECECED, dark: 0x17181A)
     static let ink = Color(light: 0x161718, dark: 0xF1F1F2)
     static let quiet = Color(light: 0x5C5E62, dark: 0xA4A7AB)
+    /// The lighter of two things in one graph. Still clear against the ground.
+    static let second = Color(light: 0x7E8084, dark: 0x7C7F84)
     static let soft = Color(light: 0xDCDCDE, dark: 0x2B2D30)
 
     private init(light: UInt32, dark: UInt32) {

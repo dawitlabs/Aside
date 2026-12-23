@@ -4,7 +4,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case thing(Plan.ID)
-    case month, settings, bought, converter, loans, bank
+    case month, graphs, settings, bought, converter, loans, bank
 }
 
 @Observable

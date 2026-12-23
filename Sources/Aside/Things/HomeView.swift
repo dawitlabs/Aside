@@ -83,6 +83,7 @@ struct HomeView: View {
                     NavigationLink(value: Route.month) {
                         Chip(text: model.today.noon.formatted(.dateTime.month(.wide)), isOn: false)
                     }
+                    NavigationLink(value: Route.graphs) { Chip(text: "Graphs", isOn: false) }
                     if model.readsBank { NavigationLink(value: Route.bank) { Chip(text: "Bank", isOn: false) } }
                     NavigationLink(value: Route.converter) { Chip(text: "Convert", isOn: false) }
                     NavigationLink(value: Route.loans) { Chip(text: "Loans", isOn: false) }

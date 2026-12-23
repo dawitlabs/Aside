@@ -17,7 +17,7 @@ public struct Currency: Hashable, Sendable {
         return Self.withThousandths.contains(code) ? 3 : 2
     }
 
-    var minorPerMajor: Int { [1, 10, 100, 1000][fractionDigits] }
+    public var minorPerMajor: Int { [1, 10, 100, 1000][fractionDigits] }
 
     private init(known code: String) { self.code = code }
 

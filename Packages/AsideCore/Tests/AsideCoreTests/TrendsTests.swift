@@ -1,0 +1,38 @@
+import Testing
+@testable import AsideCore
+
+@Suite struct TrendsTests {
+    @Test func needsSomethingThatMoved() throws { #expect(Book(currency: .dollar).trends(months: 3, through: today) == nil) }
+
+    @Test func addsUpEveryMonthAndEndsOnTheBalance() throws {
+        var book = Book(currency: .dollar)
+        let tent = shoes(price: 50)
+        try book.earn(entry(1000, "Salary", on: day(2026, 10, 30)))
+        try book.spend(entry(100, "Corner Shop", on: day(2026, 11, 2)), on: .groceries)
+        try book.spend(entry(40, "corner shop", on: day(2027, 1, 1)), on: .groceries)
+        try book.spend(entry(60, "Cinema", on: day(2027, 1, 4)), on: .fun)
+        try book.add(tent)
+        try book.setAside(entry(50), for: tent.id)
+
+        let all = try #require(book.trends(months: nil, through: today))
+        #expect(all.first == day(2026, 10, 30) && all.balance.first?.total == cash(1000) && all.balance.last?.total == cash(800))
+        #expect(all.balance.last?.day == today && all.balance.count == 67)
+        #expect(all.months.map(\.first.month) == [10, 11, 12, 1])
+        #expect(all.months.map(\.earned) == [cash(1000), .zero, .zero, .zero] && all.months.map(\.spent) == [.zero, cash(100), .zero, cash(100)])
+        #expect(all.places == [Trends.Place(name: "Corner Shop", amount: cash(140), count: 2), Trends.Place(name: "Cinema", amount: cash(60), count: 1)])
+
+        let recent = try #require(book.trends(months: 2, through: today))
+        #expect(recent.first == day(2026, 12, 1) && recent.balance.first?.total == cash(900) && recent.spending.total == cash(100))
+        // Five Mondays and five Fridays fell between 1 December and 4 January.
+        #expect(recent.weekdays[0] == cash(12) && recent.weekdays[4] == cash(8) && recent.weekdays[5] == .zero)
+    }
+
+    @Test func aLongTimeStaysLight() throws {
+        var book = Book(currency: .dollar)
+        try book.earn(entry(500, "Salary", on: day(2020, 1, 1)))
+        try book.spend(entry(100, "Rent", on: day(2023, 5, 5)), on: .home)
+        let all = try #require(book.trends(months: nil, through: today))
+        #expect(all.balance.count <= 125 && all.balance.last?.total == cash(400) && all.months.count == 85)
+        #expect(all.balance.map(\.day) == all.balance.map(\.day).sorted())
+    }
+}

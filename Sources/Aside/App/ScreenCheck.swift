@@ -29,6 +29,9 @@ enum ScreenCheck {
             case "thing": model.path = model.openPlans.first.map { [.thing($0.id)] } ?? []
             case "doubt": model.path = model.openPlans.last.map { [.thing($0.id)] } ?? []
             case "month": model.path = [.month]
+            case "graphs":
+                addHistory(model)
+                model.path = [.graphs]
             case "settings": model.path = [.settings]
             case "loans": model.path = [.loans]
             case "bank":
@@ -47,6 +50,19 @@ enum ScreenCheck {
         "Dear Lily You have transferred ETB 250.00 to Anna Field (2519****0000). Your transaction number is DBB2BBBB2B. The service fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26. Your current E-Money Account balance is ETB 1,468.16. Thank you for using telebirr",
         "Dear Customer, your account 12****345 has been credited with ETB 3,500.00 from Tom Rivers. Ref: 2700311B1B. Available balance: ETB 7,710.00. -Bank of Abyssinia",
     ].map { IncomingMessage(text: $0) }
+
+    private static func addHistory(_ model: AppModel) {
+        let shops: [(String, Int, AsideCore.Category)] = [("Corner Market", 145_000, .groceries), ("Blue Cafe", 38_000, .eatingOut), ("City Taxi", 26_000, .transport), ("Green Pharmacy", 61_000, .health)]
+        model.change { book throws(BookProblem) in
+            for week in 0..<30 {
+                let day = model.today.adding(days: -week * 7 - week % 5)
+                for (place, shop) in shops.enumerated() where (week + place) % 3 != 0 {
+                    try book.spend(model.entry(Money(minor: shop.1 + week % 4 * 9_000), reason: shop.0, on: day.adding(days: -place)), on: shop.2)
+                }
+                if week % 4 == 0 { try book.earn(model.entry(Money(minor: 700_000 + week * 10_000), reason: "Salary", on: day)) }
+            }
+        }
+    }
 
     private static func fill(_ model: AppModel) async {
         let today = model.today
