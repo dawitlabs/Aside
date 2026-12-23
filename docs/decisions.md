@@ -15,6 +15,9 @@
 ## Look and feel
 
 - **Direction A, "Colour", was picked on 23 December 2026** from three working prototypes. A thing starts grey and gets its colour as money is set aside, so there are no progress bars.
+- **Home is version B, "Line"**, picked on 23 December 2026 from three prototypes: the balance, this month as one line against the last one, the things as cards, then the latest entries. It replaced one big thing at a time.
+- **Four tabs and a plus.** A tab stays loaded once it was opened, so it keeps its scroll position. Outside birr there is no Bank tab.
+- **A card takes its colour from the photo**, pale in light mode and deep in dark mode. A thing without a photo gets a symbol guessed from its name, and a colour that stays the same for that name.
 - **The interface has no accent colour.** The photos bring the colour.
 - **Dragging up on a thing sets money aside.** Every drag also has a typed version, and VoiceOver can do it by swiping up and down.
 - **Photos lose their background on the phone** with Apple's Vision framework. A photo with no clear object is shown whole. Saved copies leave out the place and time stored in the original.

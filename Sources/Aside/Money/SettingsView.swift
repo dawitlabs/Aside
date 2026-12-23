@@ -20,9 +20,13 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Settings").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
+                Text("More").font(.host(40, .medium, like: .largeTitle)).tracking(-1.2).padding(.bottom, 14)
+                NavigationLink(value: Route.month) { FactRow(model.today.noon.formatted(.dateTime.month(.wide)), note: "Everything that moved, limits and repeats", value: "Open") }
+                NavigationLink(value: Route.loans) { FactRow("Loans", note: "What you lent and borrowed", value: "Open") }
+                NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }
+                NavigationLink(value: Route.bought) { FactRow("Things you bought", value: "\(BoughtView.bought(in: model.book).count)") }
+                Text("Settings").font(.heading).padding(.top, 26).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                 Button { setsSalary = true } label: { FactRow("Salary", note: salaryNote, value: model.book.salary.map { model.text($0.amount) } ?? "Set") }
-                if model.readsBank { NavigationLink(value: Route.bank) { FactRow("Bank messages", note: "Your balance comes from here", value: model.state.banks.accounts.isEmpty ? "Set up" : "Open") } }
                 Toggle("Notifications", isOn: Binding(get: { model.state.notices.isOn }, set: { on in model.updateNotices { $0.isOn = on } }))
                     .tint(Color(uiColor: .systemGreen))
                     .frame(minHeight: 52)
@@ -36,8 +40,6 @@ struct SettingsView: View {
                 if !model.readsBank { Button { fixesBalance = true } label: { FactRow("Fix my balance", note: "If it doesn’t match what you really have", value: model.text(model.free)) } }
                 Button { picksCurrency = true } label: { FactRow("Currency", value: CurrencyPicker.name(model.book.currency)) }
                 if let problem { Text(problem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }
-                NavigationLink(value: Route.converter) { FactRow("Currency converter", value: "Open") }
-                NavigationLink(value: Route.bought) { FactRow("Things you bought", value: "\(BoughtView.bought(in: model.book).count)") }
                 Button(action: pack) { FactRow("Save a backup", note: "One file with your money and photos. Anyone who has it can read it.", value: isPacking ? "One moment" : "Save") }.disabled(isPacking)
                 Button { opensBackup = true } label: { FactRow("Open a backup", value: "Choose") }
                 if let backupProblem { Text(backupProblem).font(.host(15, .medium, like: .subheadline)).padding(.bottom, 8) }

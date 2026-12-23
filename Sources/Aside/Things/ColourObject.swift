@@ -47,10 +47,11 @@ struct ColourObject: View {
                 .scaledToFit()
                 .clipShape(.rect(cornerRadius: picture.isCutout ? 0 : 30))
         } else {
-            Text(String(name.prefix(1)).uppercased())
-                .font(.custom("AsideHost-Medium", fixedSize: 400))
-                .minimumScaleFactor(0.05)
-                .lineLimit(1)
+            Image(systemName: Plan.symbol(for: name))
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.light)
+                .padding(8)
         }
     }
 }

@@ -227,6 +227,5 @@ struct ThingView: View {
 
     private func leave() {
         model.path.removeAll()
-        model.shownThing = model.openPlans.first?.id
     }
 }

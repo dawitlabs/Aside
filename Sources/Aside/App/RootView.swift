@@ -34,17 +34,14 @@ struct RootView: View {
     private var home: some View {
         @Bindable var model = model
         return NavigationStack(path: $model.path) {
-            HomeView(zoom: zoom)
+            TabsView(zoom: zoom)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .thing(let id): ThingView(id: id).zooms(from: id, in: zoom)
                     case .month: MonthView()
-                    case .graphs: GraphsView()
-                    case .settings: SettingsView()
                     case .bought: BoughtView()
                     case .converter: ConverterView()
                     case .loans: LoansView()
-                    case .bank: BankView()
                     }
                 }
         }
@@ -59,6 +56,7 @@ struct RootView: View {
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(Color.soft, in: .rect(cornerRadius: 22))
         .padding(.horizontal, 12)
+        .padding(.bottom, model.path.isEmpty ? 84 : 0)
     }
 
     private func blocked(_ message: String) -> some View {

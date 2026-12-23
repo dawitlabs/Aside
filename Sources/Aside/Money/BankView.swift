@@ -19,7 +19,7 @@ struct BankView: View {
                 } else {
                     Text("In your banks").foregroundStyle(Color.quiet)
                     BigMoney(money: banks.total, size: 64)
-                    Text("Your balance follows your banks. What you type yourself counts until the next message.").foregroundStyle(Color.quiet).padding(.top, 4).padding(.bottom, 20)
+                    Text("Your balance follows your banks. What you type yourself counts until the next message.").foregroundStyle(Color.quiet).padding(.top, 4).padding(.bottom, 14)
                     ForEach(banks.accounts) { account in
                         Menu {
                             Button("Stop counting this account", systemImage: "trash", role: .destructive) { model.forgetAccount(account.id) }
@@ -28,13 +28,14 @@ struct BankView: View {
                         }
                     }
                 }
+                actions(isNew: banks.accounts.isEmpty)
+                if !banks.accounts.isEmpty { Button { guide = .new } label: { FactRow("New messages", note: "How they reach Aside by themselves", value: "Open") } }
                 if #available(iOS 26, *) {
-                    Button { guide = .old } label: { FactRow("Bring in old messages", note: importNote, value: "Open") }.padding(.top, 14)
+                    Button { guide = .old } label: { FactRow("Bring in old messages", note: importNote, value: "Open") }
                 }
                 if let skipped = model.lastSync?.skipped, !skipped.isEmpty {
                     Button { showsSkipped = true } label: { FactRow("Not logged", note: "Messages with an amount in them. Look for a real payment.", value: "\(skipped.count)") }
                 }
-                if let answer { Text(answer).font(.host(15, .medium, like: .subheadline)).padding(.vertical, 12) }
                 ForEach(months, id: \.first) { month in
                     HStack(alignment: .firstTextBaseline) {
                         Text(month.first.noon.formatted(.dateTime.month(.wide).year())).font(.heading).accessibilityAddTraits(.isHeader)
@@ -49,7 +50,6 @@ struct BankView: View {
             .padding(.horizontal, 24).padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom) { actions(isNew: banks.accounts.isEmpty) }
         .screenLook()
         #if DEBUG
         .onAppear { guide = ScreenCheck.sheet.flatMap(BankGuide.Kind.init) }
@@ -82,17 +82,16 @@ struct BankView: View {
 
     private func actions(isNew: Bool) -> some View {
         VStack(spacing: 10) {
-            if !isNew { SyncButton { Text("Sync now") }.buttonStyle(MainButton()) }
-            Button(isNew ? "Set it up" : "How to set it up") { guide = .new }.buttonStyle(MainButton(isSoft: !isNew))
+            if isNew { Button("Set it up") { guide = .new }.buttonStyle(MainButton()) } else { SyncButton { Text(model.isReadingBank ? "Reading them now" : "Sync now") }.buttonStyle(MainButton()) }
             PasteButton(payloadType: String.self) { @Sendable texts in Task { @MainActor in paste(texts) } }
                 .labelStyle(.titleAndIcon)
                 .buttonBorderShape(.capsule)
                 .tint(Color.ink)
                 .accessibilityHint("Logs a bank message you copied")
+            if let answer { Text(answer).font(.host(15, .medium, like: .subheadline)) }
         }
-        .padding(.horizontal, 24).padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Color.ground)
+        .padding(.vertical, 18)
     }
 
     private func paste(_ texts: [String]) {

@@ -4,7 +4,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case thing(Plan.ID)
-    case month, graphs, settings, bought, converter, loans, bank
+    case month, bought, converter, loans
 }
 
 @Observable
@@ -17,8 +17,8 @@ final class AppModel {
     private(set) var launch = Launch.loading
     private(set) var state = AppState(book: Book(currency: .birr))
     private(set) var today = LocalDay(.now, in: .current)
+    var tab = Tab.home
     var path: [Route] = []
-    var shownThing: Plan.ID?
     var recoveryMessage: String?
     private(set) var couldNotSave = false
 
@@ -83,7 +83,6 @@ final class AppModel {
             }
             lock.start(isOn: state.asksForFace ?? false)
             launch = .ready
-            shownThing = openPlans.first?.id
             wake()
             await refreshRates()
             await shelf.sweep(keeping: book.photos)
@@ -153,7 +152,8 @@ final class AppModel {
     func returned(from link: URL) {
         guard link.host() == "failed" else { return }
         couldNotSync = true
-        path = [.bank]
+        path = []
+        tab = .bank
     }
 
     @concurrent
@@ -266,7 +266,7 @@ final class AppModel {
         next.hasStarted = true
         state = next
         path = []
-        shownThing = openPlans.first?.id
+        tab = .home
         save()
         wake()
     }
@@ -298,7 +298,7 @@ final class AppModel {
 
     private func open(_ id: Plan.ID) {
         guard let plan = book.plan(id), plan.isOpen else { return }
-        shownThing = id
+        tab = .home
         path = [.thing(id)]
     }
 

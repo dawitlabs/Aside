@@ -179,8 +179,18 @@ struct MoveRow: View {
     @Environment(AppModel.self) private var model
     let move: Move
     let showsPlan: Bool
+    /// With a symbol the day stands above the row, so it is not repeated.
+    var hasSymbol = false
 
-    var body: some View { FactRow(title, note: note, value: amount) }
+    var body: some View {
+        HStack(spacing: 14) {
+            if hasSymbol {
+                Image(systemName: move.symbol).font(.system(size: 18)).frame(width: 44, height: 44).background(Color.soft, in: .rect(cornerRadius: 15)).accessibilityHidden(true)
+            }
+            FactRow(title, note: note, value: amount)
+        }
+        .padding(.vertical, hasSymbol ? 5 : 0)
+    }
 
     private var plan: String { showsPlan ? move.plan.flatMap(model.book.plan).map { " \($0.name)" } ?? "" : "" }
 
@@ -200,11 +210,11 @@ struct MoveRow: View {
         }
     }
 
-    private var note: String {
-        var parts = [move.day.name(from: model.today)]
+    private var note: String? {
+        var parts = hasSymbol ? [] : [move.day.name(from: model.today)]
         if case .expense(let category) = move.kind { parts.insert(category.name, at: 0) }
         if let original = move.original { parts.append(model.text(original.amount, in: original.currency)) }
-        return parts.joined(separator: ", ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     private var amount: String {

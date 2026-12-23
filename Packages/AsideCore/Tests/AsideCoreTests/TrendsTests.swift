@@ -27,6 +27,19 @@ import Testing
         #expect(recent.weekdays[0] == cash(12) && recent.weekdays[4] == cash(8) && recent.weekdays[5] == .zero)
     }
 
+    @Test func comparesTheMonthWithTheOneBefore() throws {
+        var book = Book(currency: .dollar)
+        try book.earn(entry(1000, "Salary", on: day(2027, 2, 1)))
+        for (amount, date) in [(10, day(2027, 1, 31)), (30, day(2027, 2, 2)), (5, day(2027, 2, 28)), (7, day(2027, 3, 1)), (8, day(2027, 3, 30))] { try book.spend(entry(amount, on: date), on: .fun) }
+        try book.correctFree(to: entry(1, on: day(2027, 3, 30)))
+        let line = book.monthLine(today: day(2027, 3, 30))
+        #expect(line.now.count == 30 && line.now.first == cash(7) && line.spent == cash(15))
+        #expect(line.before.count == 28 && line.before(onDay: 1) == .zero && line.before(onDay: 2) == cash(30) && line.before(onDay: 30) == cash(35))
+        #expect(book.latest(2, through: day(2027, 3, 30)).map(\.amount) == [cash(8), cash(7)])
+        #expect(book.latest(9, through: day(2027, 3, 29)).first?.amount == cash(7))
+        #expect(Book(currency: .dollar).monthLine(today: today).now == [.zero, .zero, .zero, .zero])
+    }
+
     @Test func aLongTimeStaysLight() throws {
         var book = Book(currency: .dollar)
         try book.earn(entry(500, "Salary", on: day(2020, 1, 1)))

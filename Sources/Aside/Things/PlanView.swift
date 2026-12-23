@@ -282,7 +282,6 @@ struct PlanView: View {
             withAnimation { problem = trouble.message(model.format) }
             return model.feel.refuse()
         }
-        if editing == nil { model.shownThing = plan.id }
         model.feel.settle()
         dismiss()
         if let move { model.announce(move) }

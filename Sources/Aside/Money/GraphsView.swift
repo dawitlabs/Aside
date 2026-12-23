@@ -259,5 +259,5 @@ extension View {
 
 extension AppModel {
     /// Only for drawing. Money itself is never counted in fractions.
-    fileprivate func number(_ money: Money) -> Double { Double(money.minor) / Double(book.currency.minorPerMajor) }
+    func number(_ money: Money) -> Double { Double(money.minor) / Double(book.currency.minorPerMajor) }
 }

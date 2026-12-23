@@ -35,24 +35,6 @@ struct MainButton: ButtonStyle {
     }
 }
 
-struct RoundButton: View {
-    let symbol: String
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Color.ground)
-                .frame(width: 58, height: 58)
-                .background(Color.ink, in: .circle)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(label)
-    }
-}
-
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.modifier(Pressed(isDown: configuration.isPressed))

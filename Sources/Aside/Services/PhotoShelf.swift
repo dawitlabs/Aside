@@ -5,6 +5,7 @@ import UIKit
 final class PhotoShelf {
     private let files: PhotoFiles
     private let memory = NSCache<NSString, UIImage>()
+    private var hues: [Photo: Hue] = [:]
 
     init(files: PhotoFiles) {
         self.files = files
@@ -14,6 +15,14 @@ final class PhotoShelf {
     func picture(_ photo: Photo) -> Picture? {
         if let cutout = image(files.cutoutURL(for: photo)) { return Picture(image: cutout, isCutout: true) }
         return image(files.url(for: photo)).map { Picture(image: $0, isCutout: false) }
+    }
+
+    func hue(_ photo: Photo) -> Hue {
+        if let known = hues[photo] { return known }
+        guard let picture = picture(photo) else { return Hue(name: "") }
+        let hue = Hue(of: picture.image)
+        hues[photo] = hue
+        return hue
     }
 
     func original(_ photo: Photo) -> UIImage? { image(files.url(for: photo)) }

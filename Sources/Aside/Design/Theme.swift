@@ -7,9 +7,10 @@ extension Color {
     static let quiet = Color(light: 0x5C5E62, dark: 0xA4A7AB)
     /// The lighter of two things in one graph. Still clear against the ground.
     static let second = Color(light: 0x7E8084, dark: 0x7C7F84)
+    static let raised = Color(light: 0xF8F8F9, dark: 0x222426)
     static let soft = Color(light: 0xDCDCDE, dark: 0x2B2D30)
 
-    private init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32) {
         let day = UIColor(rgb: light), night = UIColor(rgb: dark)
         // iOS asks for the colour from its drawing thread too. Without @Sendable the closure belongs to the main actor and stops the app.
         self.init(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? night : day })

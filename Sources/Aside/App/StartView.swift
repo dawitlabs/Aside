@@ -23,7 +23,7 @@ struct StartView: View {
             if model.readsBank {
                 Button("Connect my bank") {
                     model.start(with: .zero)
-                    model.path = [.bank]
+                    model.tab = .bank
                 }
                 .buttonStyle(MainButton()).padding(.top, 24)
                 Button("Later") { model.start(with: .zero) }.buttonStyle(MainButton(isSoft: true)).padding(.top, 10)

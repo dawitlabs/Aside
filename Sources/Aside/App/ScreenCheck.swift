@@ -12,7 +12,10 @@ enum ScreenCheck {
     /// Which page of the recap to open on, as in `month/recap/2`.
     static var page: Int { asked.count > 2 ? Int(asked[2]) ?? 0 : 0 }
 
-    static var scheme: ColorScheme? { ProcessInfo.processInfo.environment["ASIDE_DARK"] == nil ? nil : .dark }
+    static var scheme: ColorScheme? {
+        let asked = ProcessInfo.processInfo.environment
+        return asked["ASIDE_DARK"] != nil ? .dark : asked["ASIDE_LIGHT"] != nil ? .light : nil
+    }
 
     static func model() -> AppModel? {
         guard let screen = asked.first else { return nil }
@@ -31,15 +34,15 @@ enum ScreenCheck {
             case "month": model.path = [.month]
             case "graphs":
                 addHistory(model)
-                model.path = [.graphs]
-            case "settings": model.path = [.settings]
+                model.tab = .graphs
+            case "settings": model.tab = .more
             case "loans": model.path = [.loans]
             case "bank":
                 if sheet != "new" { model.take(bankMessages) }
-                model.path = [.bank]
+                model.tab = .bank
             case "convert": model.path = [.converter]
             case "bought": model.path = [.bought]
-            default: break
+            default: addHistory(model)
             }
         }
         return model
@@ -102,7 +105,6 @@ enum ScreenCheck {
                 try book.spend(spent, on: name == "Tent" ? .groceries : .eatingOut)
                 if name == "Tent" { try book.buy(plan.id, paying: model.entry(Money(minor: 1_190_000))) }
             }
-            model.shownThing = plan.id
         }
         model.wake()
     }
